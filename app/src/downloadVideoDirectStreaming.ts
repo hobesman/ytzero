@@ -362,15 +362,16 @@ export function createDownloadVideoDirectStreaming(dependencies: DownloadVideoDi
   const unsupported = new Map<string, number>();
   const rangeRequests = new MediaRequestQueue(MAX_BUFFERED_RANGE_REQUESTS_PER_PROFILE, 32);
 
-  /** The tallest video a stream may use: the profile's quality setting, capped by the requested height. */
+  /**
+   * The tallest video a stream may use. A requested height is the viewer's own
+   * pick and is used as asked; otherwise ("" and "auto") the stream follows the
+   * profile's download quality setting.
+   */
   async function heightCap(userId: number, quality: string): Promise<number | null> {
+    if (/^\d+$/.test(quality)) return Number(quality);
     const setting = await dlSettings(userId);
     const profileHeight = setting.quality === "best" ? null : Number(setting.quality);
-    const requestedHeight = /^\d+$/.test(quality) ? Number(quality) : null;
-    const parsedHeight = profileHeight != null && Number.isFinite(profileHeight) && profileHeight > 0
-      ? Math.min(profileHeight, requestedHeight ?? profileHeight)
-      : requestedHeight;
-    return Number.isFinite(parsedHeight) && Number(parsedHeight) > 0 ? Math.floor(Number(parsedHeight)) : null;
+    return profileHeight != null && Number.isFinite(profileHeight) && profileHeight > 0 ? Math.floor(profileHeight) : null;
   }
 
   async function formatSelector(userId: number, quality: string): Promise<string> {
@@ -378,8 +379,8 @@ export function createDownloadVideoDirectStreaming(dependencies: DownloadVideoDi
     const cap = height == null ? "" : `[height<=${height}]`;
     const h264 = `bestvideo[ext=mp4][vcodec^=avc1][protocol^=http]${cap}`;
     const audio = "bestaudio[ext=m4a][acodec^=mp4a][protocol^=http]";
-    // AV1 only where it adds height H.264 lacks; a profile capped at 1080p stays H.264.
-    if (!directStreamAllowsAv1(quality) || (height != null && height <= H264_MAX_HEIGHT)) return `${h264}+${audio}`;
+    if (!directStreamAllowsAv1(quality)) return `${h264}+${audio}`;
+    // AV1 only where it adds height H.264 lacks.
     return `(bestvideo[ext=mp4][vcodec^=av01][protocol^=http][height>${H264_MAX_HEIGHT}]${cap}/${h264})+${audio}`;
   }
 
@@ -401,7 +402,7 @@ export function createDownloadVideoDirectStreaming(dependencies: DownloadVideoDi
     // What `bestvideo[height<=N]` picks: yt-dlp lists formats worst first.
     const fits = (alternate: DirectVideoMediaSource) => cap == null || (alternate.height ?? 0) <= cap;
     let pick: DirectVideoMediaSource | undefined;
-    if (directStreamAllowsAv1(quality) && (cap == null || cap > H264_MAX_HEIGHT)) {
+    if (directStreamAllowsAv1(quality)) {
       for (const alternate of listing.av1Alternates ?? []) {
         if (fits(alternate) && (alternate.height ?? 0) > H264_MAX_HEIGHT) pick = alternate;
       }

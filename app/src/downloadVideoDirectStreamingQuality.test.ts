@@ -149,10 +149,13 @@ describe("direct stream quality", () => {
     expect(selectors).toHaveLength(2);
   });
 
-  test("the profile's quality setting still caps a higher request", async () => {
+  test("the profile's quality caps its own stream, but not a height the viewer picked", async () => {
     const { streaming, selectors } = harness("480");
-    await streaming.getDirectHlsPlaylist(1, "capped", "index.m3u8", undefined, null, "1080");
+    await streaming.getDirectHlsPlaylist(1, "capped", "index.m3u8", undefined, null, "");
     expect(selectors).toEqual([expect.stringContaining("[height<=480]")]);
+    const picked = text(await streaming.getDirectHlsPlaylist(1, "picked", "index.m3u8", undefined, null, "1080"));
+    expect(selectors[1]).toContain("[height<=1080]");
+    expect(picked).toContain("RESOLUTION=1920x1080");
   });
 
   test("auto offers lower H.264 renditions from one yt-dlp run", async () => {
@@ -233,13 +236,13 @@ describe("direct stream AV1 above 1080p", () => {
     expect(master).not.toContain("av01");
   });
 
-  test("the profile's quality still caps AV1 requests", async () => {
-    const capped = harness("1080");
-    await capped.streaming.getDirectHlsPlaylist(1, "capped", "index.m3u8", undefined, null, "2160");
-    expect(capped.selectors).toEqual(["bestvideo[ext=mp4][vcodec^=avc1][protocol^=http][height<=1080]+bestaudio[ext=m4a][acodec^=mp4a][protocol^=http]"]);
-    const qhd = harness("1440");
-    const master = text(await qhd.streaming.getDirectHlsPlaylist(1, "qhd", "index.m3u8", undefined, null, "2160"));
-    expect(qhd.selectors[0]).toContain("[height<=1440]");
-    expect(master).toContain("RESOLUTION=2560x1440");
+  test("a profile whose download quality is 1080p can still pick 2160p", async () => {
+    const { streaming, selectors } = harness("1080");
+    const master = text(await streaming.getDirectHlsPlaylist(1, "uhd", "index.m3u8", undefined, null, "2160"));
+    expect(selectors[0]).toContain("vcodec^=av01");
+    expect(master).toContain("RESOLUTION=3840x2160");
+    // Its own stream still follows the setting, in H.264.
+    await streaming.getDirectHlsPlaylist(1, "own", "index.m3u8", undefined, null, "");
+    expect(selectors[1]).toBe("bestvideo[ext=mp4][vcodec^=avc1][protocol^=http][height<=1080]+bestaudio[ext=m4a][acodec^=mp4a][protocol^=http]");
   });
 });
