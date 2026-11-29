@@ -9,12 +9,14 @@ import { tvPairingMessages } from "./tvPairing";
 import { roomMessages } from "./room";
 import { musicMessages } from "./music";
 import { playbackSpeedMemoryMessages } from "./playbackSpeedMemory";
+import { playerQualityMessages } from "./playerQuality";
 export const de: Locale = {
   messages: {
     ...surfaceMessages.de,
     ...clusterMessages.de,
     ...notificationMessages.de,
     ...tvPairingMessages.de, ...roomMessages.de, ...musicMessages.de, ...playbackSpeedMemoryMessages.de,
+    ...playerQualityMessages.de,
     ...feedBuilderMessages.de,
     navToday: "Start",
     navSocial: "Social",

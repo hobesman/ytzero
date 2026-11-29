@@ -8,6 +8,7 @@ import { tvPairingMessages } from "./tvPairing";
 import { roomMessages } from "./room";
 import { musicMessages } from "./music";
 import { playbackSpeedMemoryMessages } from "./playbackSpeedMemory";
+import { playerQualityMessages } from "./playerQuality";
 
 export const fr: Locale = {
   messages: {
@@ -16,6 +17,7 @@ export const fr: Locale = {
     ...clusterMessages.fr,
     ...notificationMessages.fr,
     ...tvPairingMessages.fr, ...roomMessages.fr, ...musicMessages.fr, ...playbackSpeedMemoryMessages.fr,
+    ...playerQualityMessages.fr,
     "navToday": "Accueil",
     "navSocial": "Social",
     "navDiscovery": "Découverte",

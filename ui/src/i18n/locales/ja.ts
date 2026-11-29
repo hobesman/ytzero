@@ -8,6 +8,7 @@ import { tvPairingMessages } from "./tvPairing";
 import { roomMessages } from "./room";
 import { musicMessages } from "./music";
 import { playbackSpeedMemoryMessages } from "./playbackSpeedMemory";
+import { playerQualityMessages } from "./playerQuality";
 
 export const ja: Locale = {
   messages: {
@@ -16,6 +17,7 @@ export const ja: Locale = {
     ...clusterMessages.ja,
     ...notificationMessages.ja,
     ...tvPairingMessages.ja, ...roomMessages.ja, ...musicMessages.ja, ...playbackSpeedMemoryMessages.ja,
+    ...playerQualityMessages.ja,
     "navToday": "メインページ",
     "navSocial": "社会招聘",
     "navDiscovery": "ディスカバリー",
