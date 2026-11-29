@@ -37,7 +37,7 @@ export type MusicPlaylistPage = MusicPlaylist & { tracks: MusicTrack[]; saved?: 
 /** One of the profile's own playlists; its artwork is its first song's. */
 export type MusicUserPlaylist = { id: string; title: string; trackCount: number; thumbnail: string; createdAt: string; updatedAt: string };
 export type MusicUserPlaylistPage = MusicUserPlaylist & { tracks: MusicTrack[] };
-export type MusicSearchResults = { tracks: MusicTrack[]; albums: MusicAlbum[]; artists: MusicArtist[] };
+export type MusicSearchResults = { tracks: MusicTrack[]; albums: MusicAlbum[]; artists: MusicArtist[]; playlists: MusicPlaylist[] };
 export type MusicLibrary = {
   liked: MusicTrack[]; recent: MusicTrack[]; albums: MusicAlbum[];
   playlists: MusicUserPlaylist[]; savedPlaylists: MusicPlaylist[];
@@ -105,7 +105,7 @@ export class MusicApi {
 
   async search(q: string): Promise<MusicSearchResults> {
     const result = await this.request<Partial<MusicSearchResults>>(`/search?q=${encodeURIComponent(q.trim())}`, {}, 30000);
-    return { tracks: result.tracks ?? [], albums: result.albums ?? [], artists: result.artists ?? [] };
+    return { tracks: result.tracks ?? [], albums: result.albums ?? [], artists: result.artists ?? [], playlists: result.playlists ?? [] };
   }
 
   album(browseId: string): Promise<MusicAlbumPage> {

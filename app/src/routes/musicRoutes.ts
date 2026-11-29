@@ -83,18 +83,24 @@ export function registerMusicRoutes(api: Api, dependencies: MusicRouteDependenci
   api.get("/music/search", async (context) => {
     const userId = currentUserId(context);
     const query = (context.req.query("q") ?? "").trim().slice(0, 200);
-    if (!query) return context.json({ tracks: [], albums: [], artists: [] });
+    if (!query) return context.json({ tracks: [], albums: [], artists: [], playlists: [] });
     try {
-      // Albums and artists come from a second search; songs still answer without them.
-      const [songs, shelves] = await Promise.all([
+      // Albums, artists and playlists come from their own searches; songs still answer without them.
+      const [songs, shelves, playlists] = await Promise.all([
         client.searchSongs(userId, query),
         client.searchAll(userId, query).catch((error) => {
           log.warn("music.search_shelves_failed", { error: error instanceof Error ? error.message : String(error) });
           return { albums: [], artists: [] };
         }),
+        client.searchPlaylists(userId, query).catch((error) => {
+          log.warn("music.search_playlists_failed", { error: error instanceof Error ? error.message : String(error) });
+          return [];
+        }),
       ]);
       const tracks = await upsertMusicTracks(songs);
-      return context.json({ tracks: await withRatings(userId, tracks, loudness), albums: shelves.albums.slice(0, 12), artists: shelves.artists.slice(0, 8) });
+      return context.json({
+        tracks: await withRatings(userId, tracks, loudness), albums: shelves.albums.slice(0, 12), artists: shelves.artists.slice(0, 8), playlists: playlists.slice(0, 12),
+      });
     } catch (error) {
       return upstreamFailure(context, error, "music.search_failed");
     }

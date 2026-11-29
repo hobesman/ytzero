@@ -110,7 +110,7 @@ export function MusicLibraryScreen({ api, session, t, language, visible, playing
   </>;
 }
 
-/** Search: artists, albums and songs from YouTube Music; a song starts a station from it. */
+/** Search: artists, albums, playlists and songs from YouTube Music; a song starts a station from it. */
 export function MusicSearchScreen({ api, session, t, playingId, onOpen }: ScreenProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<MusicSearchResults | null>(null);
@@ -133,7 +133,8 @@ export function MusicSearchScreen({ api, session, t, playingId, onOpen }: Screen
   const start = useCallback((track: MusicTrack) => void session.start({ kind: "track", videoId: track.videoId }), [session]);
   const openAlbum = useCallback((album: MusicAlbum) => onOpen({ kind: "album", id: album.browseId }), [onOpen]);
   const openArtist = useCallback((artist: MusicArtist) => onOpen({ kind: "artist", id: artist.channelId }), [onOpen]);
-  const empty = results && !results.tracks.length && !results.albums.length && !results.artists.length;
+  const openPlaylist = useCallback((playlist: MusicPlaylist) => onOpen({ kind: "playlist", id: playlist.playlistId }), [onOpen]);
+  const empty = results && !results.tracks.length && !results.albums.length && !results.artists.length && !results.playlists.length;
   // The top song is the likeliest tap; albums and artists warm their own Play on their pages.
   const topSong = results?.tracks[0]?.videoId ?? null;
   useEffect(() => { if (topSong && !playingId) session.warm({ kind: "track", videoId: topSong }); }, [playingId, session, topSong]);
@@ -143,6 +144,9 @@ export function MusicSearchScreen({ api, session, t, playingId, onOpen }: Screen
     </MusicShelf>
     <MusicShelf title={t("musicAlbums")} count={results.albums.length}>
       {results.albums.map((album) => <MusicAlbumCard key={album.browseId} api={api} album={album} detail={albumDetail(album, t, true)} onPress={openAlbum} />)}
+    </MusicShelf>
+    <MusicShelf title={t("musicPlaylists")} count={results.playlists.length}>
+      {results.playlists.map((playlist) => <MusicPlaylistCard key={playlist.playlistId} api={api} playlist={playlist} onPress={openPlaylist} />)}
     </MusicShelf>
     {results.tracks.length ? <PhoneSectionTitle title={t("musicSongs")} /> : null}
   </View> : null;

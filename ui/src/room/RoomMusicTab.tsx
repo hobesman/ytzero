@@ -153,7 +153,7 @@ function SearchView({ music, query, roomName }: { music: RoomMusic; query: strin
   if (results.failed) return <MusicNote text={t("musicSearchFailed")} onRetry={results.retry} />;
   const found = results.data;
   if (!found) return null;
-  if (!found.tracks.length && !found.albums.length && !found.artists.length) return <MusicNote text={t("musicNoResults")} />;
+  if (!found.tracks.length && !found.albums.length && !found.artists.length && !found.playlists.length) return <MusicNote text={t("musicNoResults")} />;
   return <>
     {found.tracks.length ? <section className="music-shelf">
       <SectionHeader title={t("musicSongs")} level={2} description={t("roomTapToPlay", { room: roomName })} />
@@ -164,6 +164,9 @@ function SearchView({ music, query, roomName }: { music: RoomMusic; query: strin
     </MusicShelf>
     <MusicShelf title={t("musicAlbums")} count={found.albums.length}>
       {found.albums.map((album) => <MusicAlbumCard key={album.browseId} album={album} withArtist onOpen={music.openAlbum} />)}
+    </MusicShelf>
+    <MusicShelf title={t("musicPlaylists")} count={found.playlists.length}>
+      {found.playlists.map((playlist) => <MusicPlaylistCard key={playlist.playlistId} playlist={playlist} onOpen={music.openPlaylist} />)}
     </MusicShelf>
   </>;
 }
