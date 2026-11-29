@@ -8,6 +8,7 @@ import { tvPairingMessages } from "./tvPairing";
 import { roomMessages } from "./room";
 import { musicMessages } from "./music";
 import { playbackSpeedMemoryMessages } from "./playbackSpeedMemory";
+import { playerQualityMessages } from "./playerQuality";
 
 export const ptBR: Locale = {
   messages: {
@@ -16,6 +17,7 @@ export const ptBR: Locale = {
     ...clusterMessages["pt-BR"],
     ...notificationMessages["pt-BR"],
     ...tvPairingMessages["pt-BR"], ...roomMessages["pt-BR"], ...musicMessages["pt-BR"], ...playbackSpeedMemoryMessages["pt-BR"],
+    ...playerQualityMessages["pt-BR"],
     "navToday": "Principal",
     "navSocial": "Social",
     "navDiscovery": "Descoberta",

@@ -6,6 +6,7 @@ import { api, SB_CATEGORIES } from "../api";
 import { subtitleLanguageLabel } from "../subtitleLanguages";
 import { useI18n } from "../i18n";
 import SubtitlePicker from "./SubtitlePicker";
+import QualityPicker, { withStreamQuality, type PlayerQuality } from "./QualityPicker";
 import { downloadScreenshotCanvas, type PlayerScreenshotFormat } from "../playerScreenshot";
 import { enforceLocalPlayerVolume } from "../localPlayerVolume";
 import { stepPlaybackRate } from "../playbackSpeedStep";
@@ -109,6 +110,8 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
   exitStreamingLabel?: string;
   onDownload?: () => void;
   downloadLabel?: string;
+  /** Direct streams only: offer a quality menu that re-requests `src` at another quality. */
+  qualitySelectable?: boolean;
 }>(function LocalPlayer({
   src,
   poster,
@@ -147,6 +150,7 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
   exitStreamingLabel,
   onDownload,
   downloadLabel,
+  qualitySelectable = false,
 }, ref) {
   const { t } = useI18n();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -160,6 +164,15 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
   const endedRef = useRef(false);
   const spaceHoldTimerRef = useRef<number | null>(null);
   const spaceHoldActiveRef = useRef(false);
+
+  // A quality change reloads the stream and resumes where the viewer was.
+  const [quality, setQuality] = useState<PlayerQuality>("");
+  const [qualityResume, setQualityResume] = useState<{ position: number; playing: boolean } | null>(null);
+  const [playingHeight, setPlayingHeight] = useState<number | null>(null);
+  const mediaSrc = withStreamQuality(src, quality);
+  const effectiveStartSeconds = qualityResume?.position ?? startSeconds;
+  const qualityResumeRef = useRef(qualityResume);
+  qualityResumeRef.current = qualityResume;
 
   const [playing, setPlaying] = useState(false);
   const [buffering, setBuffering] = useState(true);
@@ -332,7 +345,12 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
     const v = videoRef.current;
     if (!v) return;
     setDuration(Number.isFinite(v.duration) ? v.duration : 0);
-    if (!hls && startSeconds > 0 && startSeconds < v.duration - 5) v.currentTime = startSeconds;
+    if (!hls && effectiveStartSeconds > 0 && effectiveStartSeconds < v.duration - 5) v.currentTime = effectiveStartSeconds;
+    if (!hls && qualityResume) {
+      if (qualityResume.playing) void v.play().catch(() => {});
+      else v.pause();
+    }
+    setPlayingHeight(v.videoHeight || null);
     v.playbackRate = playbackRate;
     enforceLocalPlayerVolume(v, volume);
     v.muted = muted;
@@ -345,7 +363,8 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
   // blocks autoplay-with-sound, retry muted (always allowed) so the stream
   // actually plays — the viewer can unmute from the volume control.
   const tryStreamAutoplay = useCallback(() => {
-    if (!autoplay) return;
+    const resume = qualityResumeRef.current;
+    if (resume ? !resume.playing : !autoplay) return;
     const v = videoRef.current;
     if (!v) return;
     v.play().catch(() => {
@@ -361,9 +380,16 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
     mediaRef: videoRef,
     onFatalError: onError,
     onReady: tryStreamAutoplay,
-    src,
-    startSeconds,
+    src: mediaSrc,
+    startSeconds: effectiveStartSeconds,
   });
+
+  const changeQuality = useCallback((next: PlayerQuality) => {
+    const v = videoRef.current;
+    if (v) setQualityResume({ position: v.currentTime, playing: !v.paused && !v.ended });
+    setBuffering(true);
+    setQuality(next);
+  }, []);
 
   useEffect(() => {
     const v = videoRef.current;
@@ -724,7 +750,7 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
         tabIndex={-1}
         className="lp-video"
         aria-label={title}
-        src={hls ? undefined : src}
+        src={hls ? undefined : mediaSrc}
         poster={poster}
         autoPlay={autoplay}
         playsInline
@@ -734,6 +760,7 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
         onClick={onVideoClick}
         onDoubleClick={onVideoDoubleClick}
         onLoadedMetadata={onLoadedMetadata}
+        onResize={(e) => setPlayingHeight(e.currentTarget.videoHeight || null)}
         onPlay={() => { setPlaying(true); endedRef.current = false; showControls(); }}
         onPause={() => { setPlaying(false); setControlsVisible(true); }}
         onWaiting={() => setBuffering(true)}
@@ -865,6 +892,9 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
             <button className="lp-btn" onClick={onDownload} aria-label={downloadLabel} disabled={transportLocked}>
               <ArrowDownToLine size={19} />
             </button>
+          )}
+          {qualitySelectable && !live && (
+            <QualityPicker value={quality} playingHeight={playingHeight} onSelect={changeQuality} />
           )}
           <SubtitlePicker
             videoId={videoId}
