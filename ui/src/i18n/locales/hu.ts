@@ -8,6 +8,7 @@ import { tvPairingMessages } from "./tvPairing";
 import { roomMessages } from "./room";
 import { musicMessages } from "./music";
 import { playbackSpeedMemoryMessages } from "./playbackSpeedMemory";
+import { playerQualityMessages } from "./playerQuality";
 import type { Locale } from "../types";
 
 export const hu: Locale = {
@@ -17,6 +18,7 @@ export const hu: Locale = {
     ...clusterMessages.hu,
     ...notificationMessages.hu,
     ...tvPairingMessages.hu, ...roomMessages.hu, ...musicMessages.hu, ...playbackSpeedMemoryMessages.hu,
+    ...playerQualityMessages.hu,
     navToday: "Kezdőlap",
     navSocial: "Közösség",
     navDiscovery: "Felfedezés",
