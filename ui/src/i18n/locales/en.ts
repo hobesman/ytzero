@@ -8,6 +8,7 @@ import { tvPairingMessages } from "./tvPairing";
 import { roomMessages } from "./room";
 import { musicMessages } from "./music";
 import { playbackSpeedMemoryMessages } from "./playbackSpeedMemory";
+import { playerQualityMessages } from "./playerQuality";
 // English defines the message keys; `pl` and `de` are type-checked against them.
 export const en = {
   messages: {
@@ -15,6 +16,7 @@ export const en = {
     ...clusterMessages.en,
     ...notificationMessages.en,
     ...tvPairingMessages.en, ...roomMessages.en, ...musicMessages.en, ...playbackSpeedMemoryMessages.en,
+    ...playerQualityMessages.en,
     ...feedBuilderMessages.en,
     navToday: "Main",
     navSocial: "Social",
