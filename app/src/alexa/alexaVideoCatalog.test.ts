@@ -41,6 +41,17 @@ describe("alexa video catalog", () => {
     expect(result.missing).toBeNull();
   });
 
+  test("lists followed playlists and a playlist's videos in the order the app shows the profile", () => {
+    expect(result.followedPlaylists).toEqual([{ playlistId: "PLfollowed01", title: "Faucet Fixes" }]);
+    const ids = (playlist: { videos: { videoId: string }[] }) => playlist.videos.map((video) => video.videoId);
+    expect(result.followedPlaylist.title).toBe("Faucet Fixes");
+    // Its sort is newest first, which differs from its position order.
+    expect(ids(result.followedPlaylist)).toEqual(["membersVid1", "newVideo001", "oldVideo001"]);
+    expect(result.followedPlaylist.videos[0].playable).toBe(false);
+    expect(result.followedPlaylist.videos[1]).toMatchObject({ resumeAt: 1200, playable: true });
+    expect(ids(result.otherPlaylist)).toEqual(["oldVideo001", "newVideo001"]);
+  });
+
   test("records progress and completion like the app's player, without touching subscriptions", () => {
     expect(result.progress).toEqual({ watch_position: 300, watch_duration: 600, watched: null });
     expect(result.finished).toEqual({ watched: 1 });

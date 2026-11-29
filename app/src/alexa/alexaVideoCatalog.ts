@@ -1,6 +1,8 @@
 import { database } from "../database";
 import { completeVideo, saveWatchProgress } from "../videoCompletion";
+import { normalizePlaylistSort, sortPlaylistItems } from "../playlistSort";
 import { durationSeconds } from "./alexaVideoMatch";
+import type { AlexaVideoPlaylist } from "./alexaVideoPlaylist";
 
 export interface AlexaChannel {
   channelId: string;
@@ -111,4 +113,40 @@ export async function recordVideoProgress(userId: number, videoId: string, posit
 
 export async function recordVideoFinished(userId: number, videoId: string): Promise<void> {
   await completeVideo(userId, videoId);
+}
+
+/** The playlists the profile follows, to match a spoken playlist name against. */
+export async function followedPlaylists(userId: number): Promise<{ playlistId: string; title: string }[]> {
+  const rows = await database.prepare(`
+    SELECT cp.playlist_id, cp.title FROM user_followed_playlists ufp
+    JOIN channel_playlists cp ON cp.playlist_id = ufp.playlist_id
+    WHERE ufp.user_id = ?
+  `).all<{ playlist_id: string; title: string }>(userId);
+  return rows.filter((row) => row.title).map((row) => ({ playlistId: row.playlist_id, title: row.title }));
+}
+
+/**
+ * A playlist's videos in the order the app shows them to this profile (its
+ * sort for a followed playlist, oldest first otherwise). A playlist YT Zero
+ * hasn't seen, from a search, is imported first, as opening it in the app does.
+ */
+export async function playlistVideos(userId: number, playlistId: string): Promise<AlexaVideoPlaylist | null> {
+  const known = () => database.prepare("SELECT title FROM channel_playlists WHERE playlist_id = ?").get<{ title: string }>(playlistId);
+  let playlist = await known();
+  if (!playlist) {
+    await (await import("../refresher")).syncPlaylist(playlistId, userId);
+    playlist = await known();
+    if (!playlist) return null;
+  }
+  const rows = await database.prepare(`
+    SELECT ${VIDEO_COLUMNS}, v.published_at
+    FROM channel_playlist_videos cpv JOIN videos v ON v.video_id = cpv.video_id JOIN channels c ON c.channel_id = v.channel_id
+    LEFT JOIN user_videos uv ON uv.video_id = v.video_id AND uv.user_id = ?
+    WHERE cpv.playlist_id = ?
+    ORDER BY cpv.position ASC
+  `).all<VideoRow & { published_at: string | null }>(userId, playlistId);
+  const preference = await database.prepare("SELECT video_sort FROM user_followed_playlists WHERE user_id = ? AND playlist_id = ?")
+    .get<{ video_sort: string }>(userId, playlistId);
+  const sorted = sortPlaylistItems(rows, normalizePlaylistSort(preference?.video_sort), (row) => ({ title: row.title, publishedAt: row.published_at }));
+  return { playlistId, title: playlist.title, videos: sorted.map(toVideo) };
 }

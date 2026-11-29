@@ -38,14 +38,15 @@ const searchPlayable = (result: SearchResult) => /\d/.test(result.duration ?? ""
  * any library video does; one YT Zero doesn't have is asked for by its title
  * and channel, which the skill finds with its own YouTube search.
  */
-function VideoSearchResults({ query, roomName, onPlay, onClear, onOpenPlaylist }: {
-  query: string; roomName: string; onPlay: (result: SearchResult) => void; onClear: () => void; onOpenPlaylist: (playlistId: string) => void;
+function VideoSearchResults({ query, roomName, onPlay, onClear, onOpenPlaylist, onPlayPlaylist }: {
+  query: string; roomName: string; onPlay: (result: SearchResult) => void; onClear: () => void;
+  onOpenPlaylist: (playlistId: string) => void; onPlayPlaylist: (playlistId: string) => void;
 }) {
   const { t } = useI18n();
   const answer = useMusicData(useCallback(() => api.youtubeSearch(query), [query]));
   const results = { ...answer, data: answer.data ? answer.data.results.filter(searchPlayable).slice(0, 20) : null };
   return <>
-  <RoomPlaylistShelf playlists={answer.data?.playlists ?? []} onOpen={onOpenPlaylist} />
+  <RoomPlaylistShelf playlists={answer.data?.playlists ?? []} roomName={roomName} onOpen={onOpenPlaylist} onPlay={onPlayPlaylist} />
   <section className="music-shelf">
     <SectionHeader title={t("roomVideoResults", { query })} level={2}
       actions={<Button size="lg" variant="ghost" leadingIcon={<X />} onClick={onClear}>{t("roomSearchClear")}</Button>} />
@@ -88,6 +89,7 @@ export function RoomVideoTab({ roomName, onCommand }: { roomName: string; onComm
       .then((error) => { if (error) setFailure(t("roomCommandFailed", { room: roomName, error })); });
   };
   const playVideo = (video: Video) => play({ kind: "video", videoId: video.video_id });
+  const playPlaylist = (id: string) => play({ kind: "playlist", playlistId: id });
 
   const nothing = inProgress.data?.length === 0 && recent.data?.length === 0 && channels.data?.length === 0;
   const header = <>
@@ -97,13 +99,13 @@ export function RoomVideoTab({ roomName, onCommand }: { roomName: string; onComm
   </>;
   if (query && playlistId) return <div className="room-videos">
     {header}
-    <RoomPlaylistVideos playlistId={playlistId} playable={playable} onBack={() => search(query)}>
+    <RoomPlaylistVideos playlistId={playlistId} roomName={roomName} playable={playable} onBack={() => search(query)} onPlayAll={() => playPlaylist(playlistId)}>
       {(videos) => <VideoRows videos={videos} roomName={roomName} onPlay={playVideo} />}
     </RoomPlaylistVideos>
   </div>;
   if (query) return <div className="room-videos">
     {header}
-    <VideoSearchResults query={query} roomName={roomName} onClear={() => navigate(location.pathname)} onOpenPlaylist={openPlaylist}
+    <VideoSearchResults query={query} roomName={roomName} onClear={() => navigate(location.pathname)} onOpenPlaylist={openPlaylist} onPlayPlaylist={playPlaylist}
       onPlay={(result) => play({ kind: "video", videoId: result.videoId, title: result.title, channel: result.channelTitle })} />
   </div>;
   return <div className="room-videos">

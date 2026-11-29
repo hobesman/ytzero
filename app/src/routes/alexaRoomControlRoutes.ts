@@ -7,7 +7,7 @@ import {
 import { normalizeRoomName, type AlexaRoomStore } from "../alexa/alexaRooms";
 import { cleanVideoIds, type AlexaRoomQueue, type AlexaRoomSettings } from "../alexa/alexaRoomSettings";
 import { parseRoomVideoRequest, playRoomVideo, type RoomVideoLookup } from "../alexa/alexaRoomVideo";
-import { alexaVideo, followedChannels } from "../alexa/alexaVideoCatalog";
+import { alexaVideo, followedChannels, playlistVideos } from "../alexa/alexaVideoCatalog";
 import {
   alexaInvocations, createHomeAssistantClient, homeAssistantConfig, homeAssistantReport, HomeAssistantError, isAlexaMediaPlayer,
   isMediaPlayerEntity, type AlexaInvocations, type HomeAssistantClient, type HomeAssistantReport,
@@ -65,6 +65,10 @@ function defaultSkills(): Record<AlexaSkillKind, boolean> {
 const defaultVideoLookup = (userId: number): RoomVideoLookup => ({
   video: (videoId) => alexaVideo(userId, videoId),
   followed: () => followedChannels(userId),
+  playlist: async (playlistId) => {
+    const playlist = await playlistVideos(userId, playlistId).catch(() => null);
+    return playlist ? { title: playlist.title, playable: playlist.videos.some((video) => video.playable) } : null;
+  },
 });
 
 const defaultKnownSongs =async (videoIds: readonly string[]) => new Set((await musicTracks(videoIds)).keys());
@@ -233,12 +237,12 @@ export function registerAlexaRoomControlRoutes(api: Hono<ApiEnvironment>, depend
     return await settings.clearQueue(currentUserId(context), room) ? context.json({ ok: true }) : context.json({ error: "not found" }, 404);
   });
 
-  // Starts a video, a channel's latest or a channel shuffle on the room's Echo, through the video skill.
+  // Starts a video, a channel's latest, a channel shuffle or a playlist on the room's Echo, through the video skill.
   api.post("/alexa/rooms/:room/video", async (context) => {
     const room = roomParam(context);
     const request = parseRoomVideoRequest(await body(context));
     if (!room) return context.json({ error: "invalid room" }, 400);
-    if (!request) return context.json({ error: "give { kind: \"video\", videoId } or { kind: \"latest\" | \"shuffle\", channelId }" }, 400);
+    if (!request) return context.json({ error: "give { kind: \"video\", videoId }, { kind: \"latest\" | \"shuffle\", channelId } or { kind: \"playlist\", playlistId }" }, 400);
     const ready = controls();
     if (typeof ready === "string") return context.json({ error: ready }, 503);
     const userId = currentUserId(context);
