@@ -2,6 +2,7 @@ import { log } from "../logger";
 import type { AlexaChannel, AlexaVideo } from "./alexaVideoCatalog";
 import { RoomControlError, roomSpelling, type RoomControlDependencies, type RoomControlResult } from "./alexaRoomControl";
 import { roomVideoPicks, type RoomVideoPicks } from "./alexaRoomVideoPicks";
+import { PLAYLIST_ID } from "./alexaVideoPlaylist";
 
 /**
  * Starts a video on a room's Echo from a screen. The video skill has no queue,
@@ -14,12 +15,14 @@ import { roomVideoPicks, type RoomVideoPicks } from "./alexaRoomVideoPicks";
  * and channel the screen showed. The skill doesn't know that channel either.
  * The words are only the skill's way to it when the screen's note of the exact
  * video is gone (see alexaRoomVideoPicks): with it, the skill plays that video.
- * Latest and shuffle note the exact channel the same way.
+ * Latest and shuffle note the exact channel the same way, and a playlist
+ * ("ask hoban tube to play the playlist <title>") its exact playlist.
  */
 export type RoomVideoRequest =
   | { kind: "video"; videoId: string; title?: string; channel?: string }
   | { kind: "latest"; channelId: string }
-  | { kind: "shuffle"; channelId: string };
+  | { kind: "shuffle"; channelId: string }
+  | { kind: "playlist"; playlistId: string };
 
 const VIDEO_ID = /^[\w-]{11}$/;
 const CHANNEL_ID = /^UC[\w-]{22}$/;
@@ -35,6 +38,9 @@ export function parseRoomVideoRequest(body: Record<string, unknown> | null): Roo
   }
   if ((body?.kind === "latest" || body?.kind === "shuffle") && typeof body.channelId === "string" && CHANNEL_ID.test(body.channelId)) {
     return { kind: body.kind, channelId: body.channelId };
+  }
+  if (body?.kind === "playlist" && typeof body.playlistId === "string" && PLAYLIST_ID.test(body.playlistId)) {
+    return { kind: "playlist", playlistId: body.playlistId };
   }
   return null;
 }
@@ -57,6 +63,8 @@ export function spokenWords(text: string, maxWords = MAX_TITLE_WORDS): string {
 export interface RoomVideoLookup {
   video: (videoId: string) => Promise<AlexaVideo | null>;
   followed: () => Promise<AlexaChannel[]>;
+  /** A playlist's title and whether anything in it can play; imports a playlist YT Zero doesn't have. */
+  playlist?: (playlistId: string) => Promise<{ title: string; playable: boolean } | null>;
 }
 
 /** What to type for the request, or why it can't be played. */
@@ -69,6 +77,14 @@ export async function roomVideoCommand(invocation: string, request: RoomVideoReq
     const channel = spokenWords(video?.channelTitle ?? request.channel ?? "");
     if (!title || !channel) throw new RoomControlError("That video's title can't be said.", 400);
     return `ask ${invocation} to play the video ${title} from ${channel}`;
+  }
+  if (request.kind === "playlist") {
+    const playlist = await lookup.playlist?.(request.playlistId);
+    if (!playlist) throw new RoomControlError("YT Zero couldn't find that playlist.", 404);
+    if (!playlist.playable) throw new RoomControlError("Nothing in that playlist can be played on an Echo.", 400);
+    const title = spokenWords(playlist.title);
+    if (!title) throw new RoomControlError("That playlist's title can't be said.", 400);
+    return `ask ${invocation} to play the playlist ${title}`;
   }
   const channel = (await lookup.followed()).find((item) => item.channelId === request.channelId);
   if (!channel) throw new RoomControlError("The profile doesn't follow that channel.", 404);
@@ -91,6 +107,7 @@ export async function playRoomVideo(
   const command = await roomVideoCommand(invocation, request, lookup);
   // Noted before typing: the Echo can ask the skill before Home Assistant answers.
   if (request.kind === "video") picks.note(userId, room, request.videoId, command.replace(/^.*? to play the video /, ""));
+  else if (request.kind === "playlist") picks.note(userId, room, request.playlistId, command.replace(/^.*? to play the playlist /, ""), "playlist");
   else picks.note(userId, room, request.channelId, command.replace(/^.*? to (play the latest from|shuffle) /, ""), request.kind);
   try {
     await dependencies.homeAssistant.typeCommand(entity, command);

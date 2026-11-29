@@ -28,6 +28,18 @@
           ]
         },
         {
+          "name": "PlayPlaylistIntent",
+          "slots": [{ "name": "query", "type": "AMAZON.SearchQuery" }],
+          "samples": [
+            "play the playlist {query}",
+            "play playlist {query}",
+            "play my playlist {query}",
+            "put on the playlist {query}",
+            "start the playlist {query}",
+            "listen to the playlist {query}"
+          ]
+        },
+        {
           "name": "ShuffleChannelIntent",
           "slots": [{ "name": "query", "type": "AMAZON.SearchQuery" }],
           "samples": [

@@ -19,7 +19,8 @@ play how to fix a leaky faucet from This Old House", or "…play the latest from
 Mark Rober". A video plays once and stops. To keep going, shuffle a channel:
 "…play videos from Mark Rober" or "…shuffle Mark Rober" plays its videos in a
 random order, one after another. "…play a random video from Mark Rober" plays
-just one. Listening counts as watching: it resumes where you left off on
+just one. "…play the playlist Bedtime Stories" plays a YouTube playlist in
+order, one video after another. Listening counts as watching: it resumes where you left off on
 another device, shows in Continue watching, and is marked watched at the end.
 
 To hear what's playing, say "Alexa, ask Hoban Music what's playing". The skill
@@ -27,8 +28,8 @@ answers from the song it sent, so it stays right even when Alexa's own "what
 song is this?" goes stale, which can happen after a song fails to resume.
 
 Both skills support pause, resume and start over, by voice and with the
-device's buttons. The music skill and a shuffled channel also support next and
-previous. In either skill, say "skip forward 2 minutes", "go back 30 seconds"
+device's buttons. The music skill, a shuffled channel and a playlist also
+support next and previous. In either skill, say "skip forward 2 minutes", "go back 30 seconds"
 or "jump to 3 minutes".
 
 These names are only examples: the skills answer to whatever invocation names
@@ -152,6 +153,17 @@ next one as each ends. Videos the profile hasn't watched come first, and none
 repeats until all of them have played. "Play a random video from *channel*"
 picks the same way but plays only one. All three need a channel the profile
 follows.
+
+"Play the playlist *name*" looks for the name among the playlists the profile
+follows first, then searches YouTube for a playlist. The videos play in the
+order the app shows that playlist to the profile (the sort chosen for a
+followed playlist, oldest first otherwise), starting at the first video the
+profile hasn't finished, so asking again carries on through it. Each video
+resumes where the profile left off, the next one queues as each ends, and next
+and previous move through the playlist. A playlist YT Zero hasn't seen is
+imported first, as opening it in the app does. Saying it needs the
+`PlayPlaylistIntent` in the video interaction model: after updating YT Zero,
+paste the model in again and rebuild it.
 
 ## Following channels
 
@@ -439,7 +451,7 @@ Echo is paired with it.
 | `POST /api/alexa/rooms/<room>/control` | `{"action": "pause"}`, `"resume"`, `"next"`, or `"volume"` with `"volume"` from 0 to 10. |
 | `GET` / `PUT` / `DELETE /api/alexa/rooms/<room>/queue` | Reads, saves or clears the room's queue. |
 | `POST /api/alexa/rooms/<room>/queue/play` | Starts the saved queue on the room's Echo. |
-| `POST /api/alexa/rooms/<room>/video` | Starts a video, a channel's latest or a channel shuffle with the video skill (below). |
+| `POST /api/alexa/rooms/<room>/video` | Starts a video, a channel's latest, a channel shuffle or a playlist with the video skill (below). |
 
 **One-tap pairing** sets the room waiting, as `POST /api/alexa/pairing` does,
 then types "ask hoban music to pair" to the room's Echo and waits up to 30
@@ -490,24 +502,27 @@ last record. Its `origin` is `music`, `video` or `home-assistant`.
 Home Assistant doesn't say which service is playing, only what. Its art is
 shown only when it's a public link.
 
-**Play a video** (Hoban Tube) starts a video, a channel's newest video or a
-channel shuffle on the room's Echo:
+**Play a video** (Hoban Tube) starts a video, a channel's newest video, a
+channel shuffle or a playlist on the room's Echo:
 
 ```json
 POST /api/alexa/rooms/Kitchen/video
 { "kind": "video", "videoId": "…" }
 { "kind": "latest", "channelId": "UC…" }
 { "kind": "shuffle", "channelId": "UC…" }
+{ "kind": "playlist", "playlistId": "PL…" }
 ```
 
 The video skill has no queue, so YT Zero types the Echo what someone would
 say: "ask hoban tube to play the video *title* from *channel*", "…to play the
-latest from *channel*" or "…to shuffle *channel*". The skill finds the video
+latest from *channel*", "…to shuffle *channel*" or "…to play the playlist
+*title*". The skill finds the video
 by its title among that channel's videos, so a video from a channel the
 profile follows plays reliably and resumes where the profile left off. One
 from a channel it doesn't follow goes to a YouTube search, as when spoken.
-`latest` and `shuffle` need a followed channel. Each request also notes the
-exact video or channel for the room, which the skill uses in place of the
+`latest` and `shuffle` need a followed channel; a playlist can be any
+YouTube playlist. Each request also notes the exact video, channel or
+playlist for the room, which the skill uses in place of the
 words when the room's Echo asks within a minute and a half.
 
 ### Listening history from other services

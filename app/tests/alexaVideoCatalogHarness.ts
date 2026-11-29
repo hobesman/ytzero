@@ -18,6 +18,20 @@ insertVideo.run("shortVideo1", "UCfollowed", "A short", "2026-11-08T00:00:00Z", 
 db.prepare("INSERT INTO user_videos(user_id,video_id,watch_position,watch_duration) VALUES(?,?,?,?)").run(user, "newVideo001", 1200, 3600);
 db.prepare("INSERT INTO user_videos(user_id,video_id,watch_position,watch_duration) VALUES(?,?,?,?)").run(user, "oldVideo001", 10, 600);
 
+// Two playlists: one followed with its own sort (newest first), one not followed (oldest first, the app's default).
+db.prepare("INSERT INTO channel_playlists(playlist_id,channel_id,title) VALUES('PLfollowed01','UCfollowed','Faucet Fixes')").run();
+db.prepare("INSERT INTO channel_playlists(playlist_id,channel_id,title) VALUES('PLnotfollow1','UCfollowed','Everything')").run();
+const insertMember = db.prepare("INSERT INTO channel_playlist_videos(playlist_id,video_id,position) VALUES(?,?,?)");
+insertMember.run("PLfollowed01", "oldVideo001", 0);
+insertMember.run("PLfollowed01", "newVideo001", 1);
+insertMember.run("PLfollowed01", "membersVid1", 2);
+insertMember.run("PLnotfollow1", "newVideo001", 0);
+insertMember.run("PLnotfollow1", "oldVideo001", 1);
+db.prepare("INSERT INTO user_followed_playlists(user_id,playlist_id,video_sort) VALUES(?,?,?)").run(user, "PLfollowed01", "newest");
+const followedPlaylists = await catalog.followedPlaylists(user);
+const followedPlaylist = await catalog.playlistVideos(user, "PLfollowed01");
+const otherPlaylist = await catalog.playlistVideos(user, "PLnotfollow1");
+
 const followed = await catalog.followedChannels(user);
 const videos = await catalog.channelVideos(user, "UCfollowed");
 const newest = await catalog.alexaVideo(user, "newVideo001");
@@ -31,5 +45,5 @@ const finished = db.prepare("SELECT watched FROM user_videos WHERE user_id=? AND
 const history = (db.prepare("SELECT COUNT(*) AS n FROM history WHERE user_id=? AND video_id=?").get(user, "oldVideo001") as { n: number }).n;
 const subscriptions = db.prepare("SELECT channel_id, followed FROM user_channels WHERE user_id=? ORDER BY channel_id").all(user);
 
-console.log(`RESULT ${JSON.stringify({ followed, videos, newest, missing, progress, finished, history, subscriptions })}`);
+console.log(`RESULT ${JSON.stringify({ followed, videos, newest, missing, progress, finished, history, subscriptions, followedPlaylists, followedPlaylist, otherPlaylist })}`);
 process.exit(0);

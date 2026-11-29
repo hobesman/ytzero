@@ -15,8 +15,8 @@
  * never stored or backed up.
  */
 
-/** What the screen asked for: one video, or a channel's latest video or a shuffle of it. */
-export type RoomVideoPickKind = "video" | "latest" | "shuffle";
+/** What the screen asked for: one video, a channel's latest video or a shuffle of it, or a playlist. */
+export type RoomVideoPickKind = "video" | "latest" | "shuffle" | "playlist";
 
 const PICK_MS = 90_000;
 /** The share of the typed words Alexa's version must keep; it drops and changes a few ("I'm" heard as "IM"). */

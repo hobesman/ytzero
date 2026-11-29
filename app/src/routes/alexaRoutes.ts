@@ -16,7 +16,7 @@ import { decodeVideoToken } from "../alexa/alexaVideoSkill";
 import { createAlexaSignatureVerifier, type AlexaSignatureVerifier } from "../alexa/alexaSignature";
 import { createAlexaSkill, envelopeSkillId, type AlexaEnvelope, type AlexaSkillDependencies } from "../alexa/alexaSkill";
 import {
-  alexaVideo, channelVideos, followedChannels, lastUnfinishedVideo, recordVideoFinished, recordVideoProgress, recordVideoStarted,
+  alexaVideo, channelVideos, followedChannels, followedPlaylists, lastUnfinishedVideo, playlistVideos, recordVideoFinished, recordVideoProgress, recordVideoStarted,
 } from "../alexa/alexaVideoCatalog";
 import { createAlexaVideoSkill, type AlexaVideoSkillDependencies } from "../alexa/alexaVideoSkill";
 import { parseAudioRange } from "../audioRange";
@@ -211,6 +211,11 @@ export function createAlexaRouter(dependencies: AlexaRouteDependencies = {}): Ho
         return [...new Set([onDevice, latest].filter((id): id is string => Boolean(id)))];
       }),
       channels: given.channels ?? { searchChannels: searchChannelsForAlexa, followedChannels, follow: followChannelForAlexa, unfollow: unfollowChannelForAlexa },
+      playlists: given.playlists ?? {
+        videos: playlistVideos,
+        followed: followedPlaylists,
+        search: async (userId, query) => (await (await import("../youtube")).searchYouTube(query, userId)).playlists,
+      },
       roomPick: given.roomPick ?? (async (userId, deviceId, heard, kind) => {
         const room = await tracking.rooms.room(userId, "video", deviceId);
         return room ? roomVideoPicks.take(userId, room, heard, kind) : null;
