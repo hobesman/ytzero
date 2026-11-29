@@ -101,7 +101,8 @@ export function PhoneApp({ api, t, language, hidden, brandName, brandColor, prof
   const title = !top ? tab === "search" ? t("searchTitle") : tab === "live" ? t("navLive") : tab === "library" ? t("navLibrary") : brandName
     : top.kind === "settings" ? t("navSettings") : top.kind === "channel" || top.kind === "playlist" ? "" : top.kind === "phoneDownloads" ? t("downloadsOnPhone") : top.kind === "subscriptions" ? t("navSubscriptions") : top.title;
   const tabScreen = (key: Tab): ReactNode => {
-    if (key === "search") return <PhoneSearchScreen api={api} language={language} t={t} onOpen={onOpen} onOpenChannel={openChannel} onVideoLongPress={onVideoLongPress} />;
+    if (key === "search") return <PhoneSearchScreen api={api} language={language} t={t} onOpen={onOpen} onOpenChannel={openChannel}
+      onOpenPlaylist={(playlist) => push({ kind: "playlist", id: playlist.playlistId, title: playlist.title })} onVideoLongPress={onVideoLongPress} />;
     if (key === "live") return <PhoneFeedScreen api={api} destination="/live" sort={sort} language={language} t={t} onOpen={onOpen} videoUpdate={videoUpdate} onVideoLongPress={onVideoLongPress} />;
     if (key === "library") return <View><PhoneListRow title={t("navSubscriptions")} icon={<SidebarIcon name="subscriptions" color={phoneColors.text} size={22} />}
       onPress={() => push({ kind: "subscriptions" })} />{phoneDownloads.available ? <PhoneListRow title={t("downloadsOnPhone")}
