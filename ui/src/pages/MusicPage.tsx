@@ -92,7 +92,7 @@ function SearchView() {
     musicApi.search(asked).then((found) => { if (live) { setResults(found); setState("idle"); } }, () => { if (live) setState("failed"); });
     return () => { live = false; };
   }, [asked]);
-  const empty = results && !results.tracks.length && !results.albums.length && !results.artists.length;
+  const empty = results && !results.tracks.length && !results.albums.length && !results.artists.length && !results.playlists.length;
   // The top-bar search, set to music on these pages, is the one place to type a search.
   if (!asked) return <EmptyState icon={<Search />} title={t("musicSearchPlaceholder")} />;
   return <>
@@ -109,6 +109,9 @@ function SearchView() {
       </MusicShelf>
       <MusicShelf title={t("musicAlbums")} count={results.albums.length}>
         {results.albums.map((album) => <MusicAlbumCard key={album.browseId} album={album} withArtist onOpen={actions.openAlbum} />)}
+      </MusicShelf>
+      <MusicShelf title={t("musicPlaylists")} count={results.playlists.length}>
+        {results.playlists.map((playlist) => <MusicPlaylistCard key={playlist.playlistId} playlist={playlist} onOpen={actions.openPlaylist} />)}
       </MusicShelf>
     </> : null}
   </>;

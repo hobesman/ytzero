@@ -31,7 +31,7 @@ export type MusicPlaylistPage = MusicPlaylist & { tracks: MusicTrack[]; saved: b
 /** A playlist the profile made itself. */
 export type MusicUserPlaylist = { id: string; title: string; trackCount: number; thumbnail: string; createdAt: string; updatedAt: string };
 export type MusicUserPlaylistPage = MusicUserPlaylist & { tracks: MusicTrack[] };
-export type MusicSearchResults = { tracks: MusicTrack[]; albums: MusicAlbum[]; artists: MusicArtist[] };
+export type MusicSearchResults = { tracks: MusicTrack[]; albums: MusicAlbum[]; artists: MusicArtist[]; playlists: MusicPlaylist[] };
 export type MusicLibrary = {
   liked: MusicTrack[]; recent: MusicTrack[]; albums: MusicAlbum[]; playlists: MusicUserPlaylist[]; savedPlaylists: MusicPlaylist[];
 };

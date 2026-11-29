@@ -183,7 +183,7 @@ export class OfflineMusicApi extends MusicApi {
     return this.reach(() => super.search(q), () => ({
       tracks: this.downloads.playable().filter((track) => matches(query, track.title, track.artist, track.album)),
       albums: this.downloadedAlbums().filter((album) => matches(query, album.title, album.artist)),
-      artists: [],
+      artists: [], playlists: [],
     }));
   }
 
