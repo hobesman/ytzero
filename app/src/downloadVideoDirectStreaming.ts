@@ -89,6 +89,8 @@ interface DirectVideoSources {
   usedCookies?: boolean;
   /** Every usable video-only stream yt-dlp listed, worst first, as its own ranking orders them. */
   alternates?: DirectVideoMediaSource[];
+  /** The AV1 DASH MP4 streams yt-dlp listed, worst first. Only 1440p/2160p requests use them. */
+  av1Alternates?: DirectVideoMediaSource[];
 }
 
 type SourceResolutionResult =
@@ -155,6 +157,28 @@ const MAX_UPSTREAM_RANGE_BYTES = 8 * 1024 * 1024;
 
 /** Heights a client may ask for. Each is a cap, like the profile's own quality setting. */
 export const DIRECT_STREAM_HEIGHTS = [2160, 1440, 1080, 720, 480, 360, 240, 144] as const;
+/**
+ * Heights above H.264's 1080p ceiling. A request for one of these prefers
+ * YouTube's AV1 DASH MP4 (the only codec it serves that tall as byte-range
+ * MP4) and falls back to H.264 when a video has none. Every other request,
+ * including the native apps', stays H.264.
+ */
+const AV1_STREAM_HEIGHTS = [2160, 1440] as const;
+const H264_MAX_HEIGHT = 1080;
+
+/** Whether a requested quality may use AV1. */
+export function directStreamAllowsAv1(quality: string): boolean {
+  return (AV1_STREAM_HEIGHTS as readonly number[]).includes(Number(quality));
+}
+
+function isAv1(codec: unknown): boolean {
+  return typeof codec === "string" && codec.startsWith("av01");
+}
+
+function isH264(codec: unknown): boolean {
+  return typeof codec === "string" && codec.startsWith("avc1");
+}
+
 /** The lower renditions an "auto" stream offers beneath the profile's own quality. */
 const AUTO_STREAM_HEIGHTS = [1080, 720, 480, 360] as const;
 
@@ -193,7 +217,13 @@ function signedUrlExpiry(url: string, now: number): number {
   return now + 3 * 60 * 60_000;
 }
 
-function selectedSource(format: YtdlpFormat, kind: "audio" | "video", now: number, fallbackHeaders: unknown): DirectVideoMediaSource | null {
+function selectedSource(
+  format: YtdlpFormat,
+  kind: "audio" | "video",
+  now: number,
+  fallbackHeaders: unknown,
+  allowAv1 = false,
+): DirectVideoMediaSource | null {
   const formatId = typeof format.format_id === "string" ? format.format_id : "";
   const url = typeof format.url === "string" ? safeGoogleVideoUrl(format.url) : null;
   const extension = typeof format.ext === "string" ? format.ext : "";
@@ -203,7 +233,7 @@ function selectedSource(format: YtdlpFormat, kind: "audio" | "video", now: numbe
   const httpHeaders = parseYtdlpHttpHeaders(JSON.stringify(format.http_headers ?? fallbackHeaders ?? null));
   if (!formatId || !url || !httpHeaders || !/^https?$/.test(protocol)) return null;
   if (kind === "video") {
-    if (extension !== "mp4" || !videoCodec.startsWith("avc1") || (audioCodec && audioCodec !== "none")) return null;
+    if (extension !== "mp4" || !(isH264(videoCodec) || (allowAv1 && isAv1(videoCodec))) || (audioCodec && audioCodec !== "none")) return null;
   } else if ((extension !== "m4a" && extension !== "mp4")
     || !audioCodec.startsWith("mp4a") || (videoCodec && videoCodec !== "none")) return null;
   const bitrate = numberOrNull(kind === "video" ? (format.vbr ?? format.tbr) : (format.abr ?? format.tbr));
@@ -227,7 +257,7 @@ function selectedSource(format: YtdlpFormat, kind: "audio" | "video", now: numbe
   return result;
 }
 
-function parseSelection(stdout: string, now: number): DirectVideoSources | null {
+function parseSelection(stdout: string, now: number, allowAv1 = false): DirectVideoSources | null {
   const line = stdout.trim();
   if (!line) return null;
   let selection: YtdlpSelection;
@@ -250,14 +280,21 @@ function parseSelection(stdout: string, now: number): DirectVideoSources | null 
   const audioFormat = formats.find((format) => typeof format.acodec === "string" && format.acodec !== "none"
     && (typeof format.vcodec !== "string" || format.vcodec === "none"));
   if (!videoFormat || !audioFormat) return null;
-  const video = selectedSource(videoFormat, "video", now, selection.http_headers);
+  const video = selectedSource(videoFormat, "video", now, selection.http_headers, allowAv1);
   const audio = selectedSource(audioFormat, "audio", now, selection.http_headers);
   const durationSeconds = numberOrNull(selection.duration);
   if (!video || !audio || durationSeconds == null || durationSeconds <= 0) return null;
-  const alternates = (Array.isArray(selection.formats) ? selection.formats as YtdlpFormat[] : [])
-    .filter((format) => typeof format.vcodec === "string" && format.vcodec.startsWith("avc1"))
+  const listed = Array.isArray(selection.formats) ? selection.formats as YtdlpFormat[] : [];
+  const alternates = listed
+    .filter((format) => isH264(format.vcodec))
     .flatMap((format) => selectedSource(format, "video", now, selection.http_headers) ?? []);
-  return { video, audio, durationSeconds, expiresAt: Math.min(video.expiresAt, audio.expiresAt), alternates };
+  // Listed whatever was selected, so an H.264 lookup can later serve 1440p/2160p too.
+  const av1Alternates = listed
+    .filter((format) => isAv1(format.vcodec))
+    .flatMap((format) => selectedSource(format, "video", now, selection.http_headers, true) ?? []);
+  return {
+    video, audio, durationSeconds, expiresAt: Math.min(video.expiresAt, audio.expiresAt), alternates, av1Alternates,
+  };
 }
 
 function redactDiagnostic(value: string): string {
@@ -325,21 +362,26 @@ export function createDownloadVideoDirectStreaming(dependencies: DownloadVideoDi
   const unsupported = new Map<string, number>();
   const rangeRequests = new MediaRequestQueue(MAX_BUFFERED_RANGE_REQUESTS_PER_PROFILE, 32);
 
-  /** The tallest video a stream may use: the profile's quality setting, capped by the requested height. */
+  /**
+   * The tallest video a stream may use. A requested height is the viewer's own
+   * pick and is used as asked; otherwise ("" and "auto") the stream follows the
+   * profile's download quality setting.
+   */
   async function heightCap(userId: number, quality: string): Promise<number | null> {
+    if (/^\d+$/.test(quality)) return Number(quality);
     const setting = await dlSettings(userId);
     const profileHeight = setting.quality === "best" ? null : Number(setting.quality);
-    const requestedHeight = /^\d+$/.test(quality) ? Number(quality) : null;
-    const parsedHeight = profileHeight != null && Number.isFinite(profileHeight) && profileHeight > 0
-      ? Math.min(profileHeight, requestedHeight ?? profileHeight)
-      : requestedHeight;
-    return Number.isFinite(parsedHeight) && Number(parsedHeight) > 0 ? Math.floor(Number(parsedHeight)) : null;
+    return profileHeight != null && Number.isFinite(profileHeight) && profileHeight > 0 ? Math.floor(profileHeight) : null;
   }
 
   async function formatSelector(userId: number, quality: string): Promise<string> {
     const height = await heightCap(userId, quality);
     const cap = height == null ? "" : `[height<=${height}]`;
-    return `bestvideo[ext=mp4][vcodec^=avc1][protocol^=http]${cap}+bestaudio[ext=m4a][acodec^=mp4a][protocol^=http]`;
+    const h264 = `bestvideo[ext=mp4][vcodec^=avc1][protocol^=http]${cap}`;
+    const audio = "bestaudio[ext=m4a][acodec^=mp4a][protocol^=http]";
+    if (!directStreamAllowsAv1(quality)) return `${h264}+${audio}`;
+    // AV1 only where it adds height H.264 lacks.
+    return `(bestvideo[ext=mp4][vcodec^=av01][protocol^=http][height>${H264_MAX_HEIGHT}]${cap}/${h264})+${audio}`;
   }
 
   /**
@@ -358,8 +400,14 @@ export function createDownloadVideoDirectStreaming(dependencies: DownloadVideoDi
     if (!listing) return null;
     const cap = await heightCap(userId, quality);
     // What `bestvideo[height<=N]` picks: yt-dlp lists formats worst first.
+    const fits = (alternate: DirectVideoMediaSource) => cap == null || (alternate.height ?? 0) <= cap;
     let pick: DirectVideoMediaSource | undefined;
-    for (const alternate of listing.alternates ?? []) if (cap == null || (alternate.height ?? 0) <= cap) pick = alternate;
+    if (directStreamAllowsAv1(quality)) {
+      for (const alternate of listing.av1Alternates ?? []) {
+        if (fits(alternate) && (alternate.height ?? 0) > H264_MAX_HEIGHT) pick = alternate;
+      }
+    }
+    if (!pick) for (const alternate of listing.alternates ?? []) if (fits(alternate)) pick = alternate;
     if (!pick) return null;
     return { ...listing, video: pick, expiresAt: Math.min(listing.audio.expiresAt, pick.expiresAt) };
   }
@@ -410,7 +458,7 @@ export function createDownloadVideoDirectStreaming(dependencies: DownloadVideoDi
       } catch {
         return { kind: "failed" };
       }
-      const sources = parseSelection(stdout, now());
+      const sources = parseSelection(stdout, now(), directStreamAllowsAv1(quality));
       return sources ? { kind: "sources", sources: { ...sources, usedCookies: useCookies } } : { kind: "unsupported" };
     } catch {
       return { kind: "failed" };
@@ -869,7 +917,7 @@ export function createDownloadVideoDirectStreaming(dependencies: DownloadVideoDi
       const key = keyFor(userId, videoId, quality);
       if (!sessions.has(key) && !sourceCache.has(key)) sourceCache.set(key, {
         expiresAt: Math.min(sources.expiresAt, pick.expiresAt),
-        sources: { ...sources, video: pick, alternates: undefined, expiresAt: Math.min(sources.expiresAt, pick.expiresAt) },
+        sources: { ...sources, video: pick, alternates: undefined, av1Alternates: undefined, expiresAt: Math.min(sources.expiresAt, pick.expiresAt) },
       });
     }
     const lower = await Promise.all(heights.map((quality) => getSession(userId, videoId, quality, signal)));
