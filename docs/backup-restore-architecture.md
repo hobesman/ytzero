@@ -859,8 +859,9 @@ persisted.
   (the Echo listening watcher, which records songs Home Assistant sees an Echo
   play through other services, adds `music_plays` rows for songs it matches and
   `music_echo_plays` rows, in `profile.music`, for songs it doesn't; what each
-  Echo is playing now, and which songs it searched for without a match in the
-  last day, are kept in memory and are transient)
+  Echo is playing now, which songs it searched for without a match in the
+  last day, and which track each recent song was matched to (for the room's
+  now playing), are kept in memory and are transient)
 - OIDC client secret and active authentication configuration, including the
   instance-local choice to hide other profile names in the authenticated
   profile picker

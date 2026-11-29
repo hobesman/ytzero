@@ -1,11 +1,10 @@
 import { log } from "../logger";
-import { upsertMusicTracks } from "../music/musicCatalog";
 import { recordMusicEchoPlay, type MusicEchoPlay } from "../music/musicEchoPlays";
 import { recordMusicPlay, type MusicPlay, type MusicPlayEndReason } from "../music/musicPlays";
 import { songKey } from "../music/musicSongKey";
-import { createYouTubeMusicClient } from "../music/youtubeMusicClient";
 import { alexaConfig, resolveAlexaProfile } from "./alexaConfig";
-import { createEchoMatcher, type EchoMatcher } from "./alexaEchoMatch";
+import type { EchoMatcher } from "./alexaEchoMatch";
+import { sharedEchoMatcher } from "./alexaEchoShared";
 import { createAlexaRoomStore, type AlexaRoomStore } from "./alexaRooms";
 import { createAlexaRoomSettings, type AlexaRoomSettings } from "./alexaRoomSettings";
 import {
@@ -58,7 +57,12 @@ export interface HeardEchoSong {
 interface Listening {
   key: string; title: string; artist: string; album: string | null; art: string | null; durationMs: number;
   startedAt: number; heardMs: number; positionMs: number; playing: boolean; at: number;
+  /** Whether it has been handed to the matcher while still playing. */
+  matchAsked: boolean;
 }
+
+/** A song still playing that has been heard long enough to be recorded, so it is worth matching now. */
+export interface PlayingEchoSong { entity: string; title: string; artist: string; durationMs: number; startedAt: Date }
 
 const keyOf = (report: Report) => `${report.title}\n${report.artist}`;
 
@@ -75,6 +79,7 @@ export function createEchoListeningTracker() {
     return {
       key: keyOf(report), title: report.title!, artist: report.artist!, album: report.album, art: report.art, durationMs: report.durationMs!,
       startedAt: now - Math.min(positionMs, report.durationMs!), heardMs: 0, positionMs, playing: report.state === "playing", at: now,
+      matchAsked: false,
     };
   }
 
@@ -136,6 +141,21 @@ export function createEchoListeningTracker() {
       return ended;
     },
 
+    /**
+     * Songs playing that have just been heard long enough to be recorded, each
+     * returned once. Matching them now costs no extra search: the record at
+     * the song's end would look it up anyway, and finds this match instead.
+     */
+    dueForMatch(): PlayingEchoSong[] {
+      const due: PlayingEchoSong[] = [];
+      for (const [entity, song] of active) {
+        if (song.matchAsked || song.heardMs < ECHO_MIN_HEARD_MS) continue;
+        song.matchAsked = true;
+        due.push({ entity, title: song.title, artist: song.artist, durationMs: song.durationMs, startedAt: new Date(song.startedAt) });
+      }
+      return due;
+    },
+
     /** Forgets an Echo no longer watched, without recording what it was playing. */
     forget(entity: string) { active.delete(entity); },
     watching: () => [...active.keys()],
@@ -159,7 +179,7 @@ export function createEchoListening(dependencies: EchoListeningDependencies) {
   let lastError: string | null = null;
 
   /** Whether one of our skills played this song in the room: the skill already recorded it. */
-  async function ours(userId: number, room: string, heard: HeardEchoSong): Promise<boolean> {
+  async function ours(userId: number, room: string, heard: Pick<HeardEchoSong, "title" | "startedAt">): Promise<boolean> {
     const devices = await dependencies.rooms.devices(userId);
     return devices.some((device) => device.room?.toLowerCase() === room.toLowerCase() && device.nowPlaying
       && device.nowPlaying.title.toLowerCase() === heard.title.toLowerCase() && device.nowPlaying.updatedAt >= heard.startedAt.toISOString());
@@ -209,6 +229,18 @@ export function createEchoListening(dependencies: EchoListeningDependencies) {
             log.warn("alexa.echo_play_failed", { room, title: heard.title, error: error instanceof Error ? error.message : String(error) }));
         }
       }
+      // Matched while it plays, so the room's screen can open its album.
+      for (const song of tracker.dueForMatch()) {
+        const room = rooms.get(song.entity);
+        if (!room) continue;
+        try {
+          if (await ours(userId, room, song)) continue;
+          const match = await dependencies.matcher.match(userId, song);
+          if (match.videoId === null && match.reason !== "recent-miss") log.info("alexa.echo_playing_unmatched", { room, title: song.title, artist: song.artist, reason: match.reason });
+        } catch (error) {
+          log.warn("alexa.echo_playing_match_failed", { room, title: song.title, error: error instanceof Error ? error.message : String(error) });
+        }
+      }
     },
   };
 }
@@ -221,13 +253,12 @@ export function startAlexaEchoListening(): void {
   const alexa = alexaConfig();
   const homeAssistant = homeAssistantConfig();
   if ("disabled" in alexa || "disabled" in homeAssistant) return;
-  const client = createYouTubeMusicClient();
   const listening = createEchoListening({
     homeAssistant: createHomeAssistantClient(homeAssistant),
     userId: () => resolveAlexaProfile(alexa.profile),
     settings: createAlexaRoomSettings(),
     rooms: createAlexaRoomStore(),
-    matcher: createEchoMatcher({ search: client.searchSongs, remember: upsertMusicTracks }),
+    matcher: sharedEchoMatcher(),
     recordPlay: recordMusicPlay,
     recordEchoPlay: (userId, play) => recordMusicEchoPlay(userId, play),
   });

@@ -24,10 +24,12 @@ async function catalogueTrack(artist: string, title: string, duration: number | 
  * are looked up, by their artist, title, album and length. Registered behind
  * the music routes' child-profile guard.
  */
-export function registerMusicLyricsRoutes(api: Hono<ApiEnvironment>, { currentUserId, lyrics, albumOf }: {
+export function registerMusicLyricsRoutes(api: Hono<ApiEnvironment>, { currentUserId, lyrics, albumOf, matchSong }: {
   currentUserId: (context: Context<ApiEnvironment>) => number; lyrics: MusicLyricsService;
   /** The album a song is on, for the room tablet's now playing; see musicTrackAlbum.ts. */
   albumOf?: MusicTrackAlbum;
+  /** The YouTube Music track for a song an Echo plays (Amazon Music, say); see alexaEchoShared.ts. */
+  matchSong?: (userId: number, song: { artist: string; title: string; durationMs: number | null }) => Promise<string | null>;
 }): void {
   api.get("/music/tracks/:id/album", async (context) => {
     const videoId = context.req.param("id");
@@ -35,6 +37,21 @@ export function registerMusicLyricsRoutes(api: Hono<ApiEnvironment>, { currentUs
     const track = await musicTrack(videoId);
     if (!track) return context.json({ error: "not found" }, 404);
     return context.json({ browseId: await albumOf(currentUserId(context), track) });
+  });
+
+  // A song by name, when the room's cover is tapped before the Echo watcher
+  // matched it: matched now (a search, within the watcher's shared budget), then its album.
+  api.get("/music/songs/album", async (context) => {
+    const artist = (context.req.query("artist") ?? "").trim().slice(0, 200);
+    const title = (context.req.query("title") ?? "").trim().slice(0, 200);
+    if (!artist || !title) return context.json({ error: "artist and title are required" }, 400);
+    if (!albumOf || !matchSong) return context.json({ error: "not found" }, 404);
+    const seconds = Number(context.req.query("duration"));
+    const durationMs = Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 1000) : null;
+    const userId = currentUserId(context);
+    const videoId = await matchSong(userId, { artist, title, durationMs });
+    const track = videoId ? await musicTrack(videoId) : null;
+    return context.json({ videoId, browseId: track ? await albumOf(userId, track) : null });
   });
 
   api.get("/music/tracks/:id/lyrics", async (context) => {
