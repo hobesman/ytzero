@@ -141,6 +141,15 @@ describe("generic ISO BMFF sidx parsing", () => {
       .toBe("ok");
   });
 
+  test("accepts an AV1 DASH MP4 shaped like YouTube 4K (dash; iso6 av01 mp41)", () => {
+    const ftyp = box("ftyp", concat(typeBytes("dash"), uint32(0), typeBytes("iso6"), typeBytes("av01"), typeBytes("mp41")));
+    const references = Array.from({ length: 3 }, () => ({ length: 15_000_000, durationTicks: 5_005, startsWithSap: true, sapType: 1 }));
+    const media = concat(ftyp, box("moov", new Uint8Array(64)), sidx({ timescale: 1_000, references }));
+    const result = parseMediaSidx(media, media.byteLength + 45_000_000);
+    expect(result.kind).toBe("ok");
+    if (result.kind === "ok") expect(result.index.references.map((reference) => reference.length)).toEqual([15_000_000, 15_000_000, 15_000_000]);
+  });
+
   test("rejects invalid SAP declarations, indirect references and unsafe values", () => {
     const invalidSap = initialized(sidx({
       references: [{ length: 10, durationTicks: 1_000, startsWithSap: true, sapType: 0 }],

@@ -45,7 +45,7 @@ function ranged(bytes: Uint8Array, rangeValue: string | null): Response {
 const expires = 9_999_999_999;
 function videoFormat(id: string, height: number, vcodec = "avc1.640028") {
   return {
-    format_id: id, url: `https://r1.googlevideo.com/video-${id}?expire=${expires}`, ext: vcodec.startsWith("avc1") ? "mp4" : "webm",
+    format_id: id, url: `https://r1.googlevideo.com/video-${id}?expire=${expires}`, ext: vcodec.startsWith("vp09") ? "webm" : "mp4",
     protocol: "https", vcodec, acodec: "none", width: Math.round(height * 16 / 9), height, fps: 30, vbr: height * 4,
   };
 }
@@ -54,20 +54,26 @@ const audioFormat = {
   protocol: "https", vcodec: "none", acodec: "mp4a.40.2", abr: 128, audio_channels: 2,
 };
 
+/** YouTube's AV1 DASH MP4s, as yt-dlp lists them: SDR 1080p to 2160p. */
+const av1Formats = [
+  videoFormat("399", 1080, "av01.0.08M.08"), videoFormat("400", 1440, "av01.0.12M.08"), videoFormat("401", 2160, "av01.0.12M.08"),
+];
+
 /** yt-dlp's answer: the selected pair plus the full format list, worst first: every height, whatever was selected. */
-function selection(top: ReturnType<typeof videoFormat>) {
+function selection(top: ReturnType<typeof videoFormat>, av1: boolean) {
   return JSON.stringify({
     duration: 12,
     http_headers: { "User-Agent": "yt-dlp-test-agent" },
     requested_formats: [top, audioFormat],
     formats: [
       videoFormat("160", 144), videoFormat("134", 360), videoFormat("135", 480),
-      videoFormat("247", 720, "vp09.00.31.08"), videoFormat("136", 720), videoFormat("137", 1080), audioFormat,
+      videoFormat("247", 720, "vp09.00.31.08"), videoFormat("136", 720), videoFormat("137", 1080),
+      ...(av1 ? av1Formats : []), audioFormat,
     ],
   });
 }
 
-function harness(profileQuality = "best") {
+function harness(profileQuality = "best", av1 = true) {
   const selectors: string[] = [];
   const fetched: string[] = [];
   const bytes = media();
@@ -75,9 +81,12 @@ function harness(profileQuality = "best") {
     const selector = command[command.indexOf("-f") + 1];
     selectors.push(selector);
     const cap = Number(selector.match(/height<=(\d+)/)?.[1] ?? 1080);
-    const top = cap >= 1080 ? videoFormat("137", 1080) : cap >= 720 ? videoFormat("136", 720) : cap >= 480 ? videoFormat("135", 480) : videoFormat("134", 360);
+    const av1Top = av1 && selector.includes("vcodec^=av01") && selector.includes("height>1080")
+      ? [...av1Formats].reverse().find((format) => format.height > 1080 && format.height <= cap)
+      : undefined;
+    const top = av1Top ? av1Top : cap >= 1080 ? videoFormat("137", 1080) : cap >= 720 ? videoFormat("136", 720) : cap >= 480 ? videoFormat("135", 480) : videoFormat("134", 360);
     return {
-      stdout: new Response(selection(top)).body!, stderr: new Response("").body!,
+      stdout: new Response(selection(top, av1)).body!, stderr: new Response("").body!,
       exited: Promise.resolve(0), kill: () => {},
     } as unknown as ReturnType<typeof Bun.spawn>;
   }) as unknown as typeof Bun.spawn;
@@ -178,5 +187,59 @@ describe("direct stream quality", () => {
     streaming.invalidateDirectHlsSources(1);
     await streaming.getDirectHlsPlaylist(1, "drop", "index.m3u8", undefined, null, "720");
     expect(selectors).toHaveLength(2);
+  });
+});
+
+describe("direct stream AV1 above 1080p", () => {
+  test("1440p and 2160p prefer AV1 with an H.264 fallback; other qualities stay H.264", async () => {
+    const { streaming, selectors } = harness();
+    await streaming.getDirectHlsPlaylist(1, "profile", "index.m3u8", undefined, null, "");
+    await streaming.getDirectHlsPlaylist(2, "height", "index.m3u8", undefined, null, "1080");
+    await streaming.getDirectHlsPlaylist(3, "auto", "index.m3u8", undefined, null, "auto");
+    await streaming.getDirectHlsPlaylist(4, "uhd", "index.m3u8", undefined, null, "2160");
+    expect(selectors.slice(0, 3).some((selector) => selector.includes("av01"))).toBe(false);
+    expect(selectors[3]).toBe("(bestvideo[ext=mp4][vcodec^=av01][protocol^=http][height>1080][height<=2160]"
+      + "/bestvideo[ext=mp4][vcodec^=avc1][protocol^=http][height<=2160])+bestaudio[ext=m4a][acodec^=mp4a][protocol^=http]");
+  });
+
+  test("2160p streams the AV1 DASH MP4 byte ranges directly", async () => {
+    const { streaming, fetched } = harness();
+    const master = text(await streaming.getDirectHlsPlaylist(1, "uhd", "index.m3u8", undefined, null, "2160"));
+    expect(master).toContain("RESOLUTION=3840x2160");
+    expect(master).toContain("av01.0.12M.08");
+    const generation = master.match(/q=2160&v=([a-f0-9]+)/)?.[1] ?? "";
+    const videoPlaylist = text(await streaming.getDirectHlsPlaylist(1, "uhd", "video.m3u8", undefined, generation, "2160"));
+    expect(videoPlaylist).toContain("#EXT-X-BYTERANGE");
+    expect((await streaming.getDirectHlsResource(1, "uhd", "video.mp4", "bytes=0-15", undefined, generation, "2160")).kind).toBe("response");
+    expect(fetched.at(-1)).toContain("/video-401?");
+  });
+
+  test("other qualities reuse one listing: AV1 for 1440p, H.264 for 1080p and below", async () => {
+    const { streaming, selectors } = harness();
+    expect(text(await streaming.getDirectHlsPlaylist(1, "shared", "index.m3u8", undefined, null, "720"))).toContain("avc1");
+    const qhd = text(await streaming.getDirectHlsPlaylist(1, "shared", "index.m3u8", undefined, null, "1440"));
+    expect(qhd).toContain("RESOLUTION=2560x1440");
+    expect(qhd).toContain("av01.0.12M.08");
+    const fhd = text(await streaming.getDirectHlsPlaylist(1, "shared", "index.m3u8", undefined, null, "1080"));
+    expect(fhd).toContain("RESOLUTION=1920x1080");
+    expect(fhd).not.toContain("av01");
+    expect(selectors).toHaveLength(1);
+  });
+
+  test("a video without AV1 falls back to H.264 1080p", async () => {
+    const { streaming } = harness("best", false);
+    const master = text(await streaming.getDirectHlsPlaylist(1, "plain", "index.m3u8", undefined, null, "2160"));
+    expect(master).toContain("RESOLUTION=1920x1080");
+    expect(master).not.toContain("av01");
+  });
+
+  test("the profile's quality still caps AV1 requests", async () => {
+    const capped = harness("1080");
+    await capped.streaming.getDirectHlsPlaylist(1, "capped", "index.m3u8", undefined, null, "2160");
+    expect(capped.selectors).toEqual(["bestvideo[ext=mp4][vcodec^=avc1][protocol^=http][height<=1080]+bestaudio[ext=m4a][acodec^=mp4a][protocol^=http]"]);
+    const qhd = harness("1440");
+    const master = text(await qhd.streaming.getDirectHlsPlaylist(1, "qhd", "index.m3u8", undefined, null, "2160"));
+    expect(qhd.selectors[0]).toContain("[height<=1440]");
+    expect(master).toContain("RESOLUTION=2560x1440");
   });
 });
