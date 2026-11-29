@@ -5,6 +5,8 @@ export type YoutubeSearchVideo = {
   viewCount: number | null; watched: number; watch_position: number | null; watch_duration: number | null;
   bucket: Video["bucket"]; download_status: Video["download_status"]; downloads_enabled: boolean; downloads_allowed: boolean;
 };
+/** A YouTube playlist from search; it opens on the followed-playlist screen. */
+export type YoutubeSearchPlaylist = { playlistId: string; title: string; thumbnail: string; videoCount: string; channelId: string; channelTitle: string };
 export type YoutubeSearchChannel = { channelId: string; title: string; thumbnail: string; handle: string; subscriberCount: string };
 export function searchVideo(result: YoutubeSearchVideo): Video {
   return { video_id: result.videoId, title: result.title, thumbnail: result.thumbnail, duration: result.duration || null,

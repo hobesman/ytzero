@@ -6,7 +6,7 @@ import type { TvBrowseDestination } from "./navigation";
 import type { PlaybackTicket } from "./types";
 import type { PlaybackPosition } from "./playback";
 import type { SponsorSegment } from "./sponsorBlock";
-import { matchingChannels, searchChannel, searchVideo, type YoutubeSearchChannel, type YoutubeSearchVideo } from "./search";
+import { matchingChannels, searchChannel, searchVideo, type YoutubeSearchChannel, type YoutubeSearchPlaylist, type YoutubeSearchVideo } from "./search";
 import { lowResource, smallThumbnailUrl } from "./lowResource";
 import type { PublicShare, PublicShareUpdate } from "./publicShareOptions";
 import type { SubtitleTrack } from "./subtitles";
@@ -232,9 +232,9 @@ export class YtZeroApi {
 
   async searchYoutube(q: string) {
     const policy = await this.timedRequest<{ local_only: boolean }>("/child/status");
-    if (policy.local_only) return { videos: [], channels: [] };
-    const result = await this.timedRequest<{ results?: YoutubeSearchVideo[]; channels?: YoutubeSearchChannel[] }>(`/search/youtube?q=${encodeURIComponent(q.trim())}`, {}, 45000);
-    return { videos: (result.results ?? []).map(searchVideo), channels: (result.channels ?? []).map(searchChannel) };
+    if (policy.local_only) return { videos: [], channels: [], playlists: [] as YoutubeSearchPlaylist[] };
+    const result = await this.timedRequest<{ results?: YoutubeSearchVideo[]; channels?: YoutubeSearchChannel[]; playlists?: YoutubeSearchPlaylist[] }>(`/search/youtube?q=${encodeURIComponent(q.trim())}`, {}, 45000);
+    return { videos: (result.results ?? []).map(searchVideo), channels: (result.channels ?? []).map(searchChannel), playlists: result.playlists ?? [] };
   }
 
   channels(): Promise<{ channels: Channel[]; instance_has_data: boolean }> {
