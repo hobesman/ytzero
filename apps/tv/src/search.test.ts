@@ -31,12 +31,12 @@ test("local searches encode punctuation and include watched library videos", asy
 test("local-only profiles never issue a YouTube search", async () => {
   const paths: string[] = [];
   mockApi((url) => { paths.push(url.pathname); return Response.json({ local_only: true }); });
-  expect(await new YtZeroApi("https://example.com").searchYoutube("cats")).toEqual({ videos: [], channels: [] });
+  expect(await new YtZeroApi("https://example.com").searchYoutube("cats")).toEqual({ videos: [], channels: [], playlists: [] });
   expect(paths).toEqual(["/api/child/status"]);
 });
 test("empty YouTube responses from older servers are supported", async () => {
   mockApi((url) => Response.json(url.pathname.endsWith("/status") ? { local_only: false } : { results: [] }));
-  expect(await new YtZeroApi("https://example.com").searchYoutube("cats")).toEqual({ videos: [], channels: [] });
+  expect(await new YtZeroApi("https://example.com").searchYoutube("cats")).toEqual({ videos: [], channels: [], playlists: [] });
 });
 test("missing external videos load metadata before the full video, without downloading media", async () => {
   const paths: string[] = [];

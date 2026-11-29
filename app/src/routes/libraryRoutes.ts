@@ -101,7 +101,7 @@ api.get("/search/youtube", async (c) => {
   // Restricted child profiles search only the local library. `restricted` tells
   // the client this is a profile boundary rather than a search that found
   // nothing, so it can say so instead of showing an empty result list.
-  if (childLocalOnly(uid)) return c.json({ results: [], channels: [], restricted: true });
+  if (childLocalOnly(uid)) return c.json({ results: [], channels: [], playlists: [], restricted: true });
   const q = c.req.query("q");
   if (!q?.trim()) return c.json({ results: [] });
   try {
@@ -124,7 +124,7 @@ api.get("/search/youtube", async (c) => {
         downloads_allowed: downloadsAllowed,
         downloads_enabled: downloadsEnabled,
       })),
-      channels: search.channels,
+      channels: search.channels, playlists: search.playlists,
     });
   } catch (e) {
     return c.json({ error: e instanceof Error ? e.message : String(e) }, 502);

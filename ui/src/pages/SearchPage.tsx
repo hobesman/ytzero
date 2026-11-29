@@ -12,6 +12,8 @@ import { VideoGridSkeleton } from "../components/LoadingState";
 import { EmptyState, RevealList } from "../components/ui";
 import { searchResultVideo } from "../searchResultVideo";
 import SearchResultsHeading from "../components/SearchResultsHeading";
+import SearchPlaylistResults from "../components/SearchPlaylistResults";
+import type { PlaylistSearchResult } from "../searchPlaylists";
 
 function normalizeSearchText(value: string) {
   return value
@@ -30,6 +32,7 @@ export default function SearchPage({ onPlay, hideExternalSearch = false, musicAv
   const [localChannels, setLocalChannels] = useState<Channel[]>([]);
   const [ytResults, setYtResults] = useState<SearchResult[]>([]);
   const [ytChannels, setYtChannels] = useState<ChannelSearchResult[]>([]);
+  const [ytPlaylists, setYtPlaylists] = useState<PlaylistSearchResult[]>([]);
   const [localLoading, setLocalLoading] = useState(false);
   const [localLoadingMore, setLocalLoadingMore] = useState(false);
   const [localResultsExpanded, setLocalResultsExpanded] = useState(false);
@@ -79,12 +82,15 @@ export default function SearchPage({ onPlay, hideExternalSearch = false, musicAv
   }, [q]);
 
   useEffect(() => {
-    if (!q || hideExternalSearch) { setYtResults([]); setYtChannels([]); return; }
+    const show = (results: SearchResult[], channels: ChannelSearchResult[], playlists: PlaylistSearchResult[]) => {
+      setYtResults(results); setYtChannels(channels); setYtPlaylists(playlists);
+    };
+    if (!q || hideExternalSearch) { show([], [], []); return; }
     let cancelled = false;
     setYtLoading(true);
     api.youtubeSearch(q)
-      .then((result) => { if (!cancelled) { setYtResults(result.results); setYtChannels(result.channels); } })
-      .catch(() => { if (!cancelled) { setYtResults([]); setYtChannels([]); } })
+      .then((result) => { if (!cancelled) show(result.results, result.channels, result.playlists ?? []); })
+      .catch(() => { if (!cancelled) show([], [], []); })
       .finally(() => { if (!cancelled) setYtLoading(false); });
     return () => { cancelled = true; };
   }, [q, hideExternalSearch]);
@@ -173,6 +179,7 @@ export default function SearchPage({ onPlay, hideExternalSearch = false, musicAv
               />
             </>
           )}
+          <SearchPlaylistResults query={q} playlists={ytPlaylists} />
           <div className="search-results-header">{t("youtubeResults")}</div>
           {ytLoading ? <VideoGridSkeleton count={4} gridSize="sm" /> : ytResults.length === 0 ? null : (
             <div className="search-local-video-list">

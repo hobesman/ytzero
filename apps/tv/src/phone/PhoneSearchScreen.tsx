@@ -6,14 +6,17 @@ import type { Translate } from "../i18n";
 import type { OpenVideo } from "../playbackQueue";
 import type { Channel, Language, Video } from "../types";
 import { PhoneListRow } from "./PhoneList";
+import { PhonePlaylistRow } from "./PhonePlaylistRow";
+import type { YoutubeSearchPlaylist } from "../search";
 import { PhoneVideoCard } from "./PhoneVideoCard";
 import { useOpenShort } from "./PhoneShorts";
 import { phoneColors, phoneType } from "./phoneTheme";
 
-type Row = { kind: "heading"; key: string; title: string } | { kind: "video"; key: string; video: Video } | { kind: "channel"; key: string; channel: Channel } | { kind: "note"; key: string; text: string };
+type Row = { kind: "heading"; key: string; title: string } | { kind: "video"; key: string; video: Video } | { kind: "channel"; key: string; channel: Channel } | { kind: "playlist"; key: string; playlist: YoutubeSearchPlaylist } | { kind: "note"; key: string; text: string };
 
 /** Searches the library and YouTube together, library results first. */
-export function PhoneSearchScreen({ api, language, t, onOpen, onOpenChannel, onVideoLongPress }: { api: YtZeroApi; language: Language; t: Translate; onOpen: OpenVideo; onOpenChannel: (channelId: string) => void;
+export function PhoneSearchScreen({ api, language, t, onOpen, onOpenChannel, onOpenPlaylist, onVideoLongPress }: { api: YtZeroApi; language: Language; t: Translate; onOpen: OpenVideo; onOpenChannel: (channelId: string) => void;
+  onOpenPlaylist: (playlist: YoutubeSearchPlaylist) => void;
   onVideoLongPress: (video: Video, onChange: (updated: Video) => void) => void }) {
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
@@ -42,6 +45,11 @@ export function PhoneSearchScreen({ api, language, t, onOpen, onOpenChannel, onV
     if (channels.size) {
       next.push({ kind: "heading", key: "channels", title: t("searchChannels") });
       for (const channel of [...channels.values()].slice(0, 6)) next.push({ kind: "channel", key: `channel:${channel.channel_id}`, channel });
+    }
+    const playlists = youtube.status === "fulfilled" ? youtube.value.playlists.slice(0, 6) : [];
+    if (playlists.length) {
+      next.push({ kind: "heading", key: "playlists", title: t("searchPlaylists") });
+      for (const playlist of playlists) next.push({ kind: "playlist", key: `playlist:${playlist.playlistId}`, playlist });
     }
     const section = (key: string, title: string, result: PromiseSettledResult<{ videos: Video[]; channels: Channel[] }>) => {
       next.push({ kind: "heading", key, title });
@@ -73,6 +81,8 @@ export function PhoneSearchScreen({ api, language, t, onOpen, onOpenChannel, onV
       renderItem={({ item }) => item.kind === "heading" ? <Text style={styles.heading}>{item.title}</Text>
         : item.kind === "channel" ? <PhoneListRow title={item.channel.title} detail={item.channel.handle ?? undefined} onPress={() => onOpenChannel(item.channel.channel_id)}
             icon={source(item.channel.thumbnail) ? <Image source={source(item.channel.thumbnail)!} style={styles.channelAvatar} /> : undefined} />
+        : item.kind === "playlist" ? <PhonePlaylistRow title={item.playlist.title} channelTitle={item.playlist.channelTitle} count={item.playlist.videoCount}
+            thumbnail={source(item.playlist.thumbnail)} onPress={() => onOpenPlaylist(item.playlist)} />
         : item.kind === "note" ? <Text style={[styles.note, styles.rowNote]}>{item.text}</Text>
         : <PhoneVideoCard video={item.video} language={language} t={t} onPress={open} onLongPress={longPress}
             thumbnail={source(item.video.thumbnail)!} channelAvatar={source(item.video.channel_thumbnail)} />}

@@ -1,0 +1,8 @@
+.search-playlist-results { margin-bottom: 22px; }
+.search-playlist-thumb__empty { display: grid; place-items: center; width: 100%; height: 100%; color: var(--text-2); }
+.search-playlist-count { display: inline-flex; align-items: center; gap: 4px; }
+.search-playlist-count svg { width: 12px; height: 12px; }
+
+@media (max-width: 600px) {
+  .search-playlist-thumb { width: 160px; height: 90px; }
+}
