@@ -18,9 +18,15 @@ describe("tapping now playing's cover", () => {
     expect(openPlayingTarget(current({ origin: "movies", videoId: "22962" }))).toEqual({ kind: "plex", id: "22962" });
   });
 
-  test("does nothing for a video, Amazon Music or nothing playing", () => {
+  test("opens the album of a song an Echo plays from Amazon Music, matched already or on the tap", () => {
+    expect(openPlayingTarget(current({ origin: "home-assistant", videoId: "song0000002" }))).toEqual({ kind: "song", videoId: "song0000002" });
+    expect(openPlayingTarget(current({ origin: "home-assistant", videoId: null, durationMs: 295_400 })))
+      .toEqual({ kind: "echo", artist: "Band", title: "Song", duration: 295 });
+    expect(openPlayingTarget(current({ origin: "home-assistant", videoId: null, artist: null }))).toBe(null);
+  });
+
+  test("does nothing for a video or nothing playing", () => {
     expect(openPlayingTarget(current({ origin: "video" }))).toBe(null);
-    expect(openPlayingTarget(current({ origin: "home-assistant", videoId: null }))).toBe(null);
     expect(openPlayingTarget(null)).toBe(null);
   });
 });

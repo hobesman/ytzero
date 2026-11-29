@@ -243,3 +243,72 @@ describe("echo listening watcher", () => {
     expect(echoPlays).toHaveLength(1);
   });
 });
+
+describe("echo songs matched while they play", () => {
+  test("a tap and the watcher asking at once share one search, and now playing can name the track after", async () => {
+    const db = await memoryDb();
+    let searches = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const matcher = createEchoMatcher({
+      db, remember: (tracks) => catalogue(db, tracks),
+      search: async () => { searches++; await gate; return [track("theRealOne1", "4 Non Blondes", "Whats Up", 293, true)]; },
+    });
+    const whatsUp = { title: "What's Up?", artist: "4 Non Blondes", durationMs: 295_000 };
+    expect(matcher.peek(1, whatsUp.artist, whatsUp.title)).toBe(null);
+    const first = matcher.match(1, whatsUp);
+    const second = matcher.match(1, whatsUp);
+    release();
+    expect(await first).toEqual({ videoId: "theRealOne1", via: "search" });
+    expect(await second).toEqual({ videoId: "theRealOne1", via: "search" });
+    expect(searches).toBe(1);
+    expect(matcher.peek(1, "4 Non Blondes", "What's Up?")).toBe("theRealOne1");
+    // Each profile's matches are its own.
+    expect(matcher.peek(2, "4 Non Blondes", "What's Up?")).toBe(null);
+  });
+
+  test("the watcher matches a song once it has been heard 10 s, and its record at the end needs no second search", async () => {
+    const db = await memoryDb();
+    const settings = createAlexaRoomSettings(db);
+    await settings.setEntity(1, "Kitchen", KITCHEN, NOW);
+    let searches = 0;
+    const matcher = createEchoMatcher({
+      db, remember: (tracks) => catalogue(db, tracks),
+      search: async () => { searches++; return [track("theRealOne1", "4 Non Blondes", "Whats Up", 293, true)]; },
+    });
+    const plays: MusicPlay[] = [];
+    let states: HomeAssistantState[] = [];
+    const listening = createEchoListening({
+      homeAssistant: { mediaPlayers: async () => states }, userId: async () => 1, settings, rooms: createAlexaRoomStore(db), matcher,
+      recordPlay: async (_userId, play) => { plays.push(play); }, recordEchoPlay: async () => {},
+    });
+    let at = NOW;
+    const poll = async (positionS: number, state = "playing") => {
+      states = [haState(KITCHEN, "What's Up?", "4 Non Blondes", 295, positionS, at, state)];
+      await listening.tick(at);
+      at += POLL;
+    };
+
+    await poll(0);
+    expect(searches).toBe(0);
+    expect(matcher.peek(1, "4 Non Blondes", "What's Up?")).toBe(null);
+    await poll(15);
+    expect(searches).toBe(1);
+    expect(matcher.peek(1, "4 Non Blondes", "What's Up?")).toBe("theRealOne1");
+    await poll(30);
+    await poll(45, "idle");
+    expect(plays).toMatchObject([{ videoId: "theRealOne1", endReason: "stopped" }]);
+    expect(searches).toBe(1);
+  });
+
+  test("a song skipped within 10 s is never handed to the matcher", () => {
+    const tracker = createEchoListeningTracker();
+    tracker.observe(KITCHEN, report("Skipped", "Band", 200, 0), NOW);
+    tracker.observe(KITCHEN, report("Skipped", "Band", 200, 5, "paused"), NOW + 5_000);
+    expect(tracker.dueForMatch()).toEqual([]);
+    tracker.observe(KITCHEN, report("Next", "Band", 200, 0), NOW + POLL);
+    tracker.observe(KITCHEN, report("Next", "Band", 200, 15), NOW + 2 * POLL);
+    expect(tracker.dueForMatch()).toMatchObject([{ entity: KITCHEN, title: "Next", artist: "Band" }]);
+    expect(tracker.dueForMatch()).toEqual([]);
+  });
+});

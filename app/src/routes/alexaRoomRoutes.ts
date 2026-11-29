@@ -5,6 +5,8 @@ import { alexaAudioPlans, type AlexaAudioPlans, type AudioPlan } from "../alexa/
 import { livePosition } from "../alexa/alexaAudioTimeline";
 import { createAlexaRoomStore, normalizeRoomName, type AlexaDevice, type AlexaRoomStore } from "../alexa/alexaRooms";
 import { createAlexaRoomSettings, type AlexaRoomSettings } from "../alexa/alexaRoomSettings";
+import type { EchoMatcher } from "../alexa/alexaEchoMatch";
+import { sharedEchoMatcher } from "../alexa/alexaEchoShared";
 import { homeAssistantSeesMedia, type HomeAssistantReport } from "../alexa/homeAssistant";
 import { isChildUser } from "../childTime";
 import { bookNowPlaying, type BookNowPlaying } from "../alexa/alexaBookNowPlaying";
@@ -25,6 +27,8 @@ export interface AlexaRoomRouteDependencies {
   audioPlans?: Pick<AlexaAudioPlans, "peek">;
   /** Home Assistant, invocation names and the rest of the room controls' wiring. */
   control?: Partial<Omit<AlexaRoomControlDependencies, "currentUserId" | "rooms" | "settings" | "now">>;
+  /** The tracks songs an Echo plays were matched to; see alexaEchoShared.ts. */
+  echoMatcher?: Pick<EchoMatcher, "peek">;
 }
 
 const SKILLS = new Set<AlexaSkillKind>(["music", "video", "books", "movies"]);
@@ -92,7 +96,10 @@ const publicDevice = (device: AlexaDevice, now: number) => ({
  * over, so it counts only when it changed after our record did: otherwise the
  * gap between two of our songs would show that old song.
  */
-function roomCurrent(ours: (ReturnType<typeof publicNowPlaying> & { book?: BookNowPlaying | null }) | null, seen: HomeAssistantReport | null) {
+function roomCurrent(
+  ours: (ReturnType<typeof publicNowPlaying> & { book?: BookNowPlaying | null }) | null, seen: HomeAssistantReport | null,
+  matched: (artist: string, title: string) => string | null,
+) {
   // A book shows its chapter's progress, and the whole book's beside it.
   const book = ours?.book ?? null;
   const progress = book?.chapterDurationMs != null ? { durationMs: book.chapterDurationMs, positionMs: book.chapterPositionMs } : { durationMs: ours?.durationMs ?? null, positionMs: ours?.positionMs ?? null };
@@ -100,7 +107,9 @@ function roomCurrent(ours: (ReturnType<typeof publicNowPlaying> & { book?: BookN
   if (ours?.state === "playing") return fromOurs;
   const stale = ours && seen?.changedAt && Date.parse(seen.changedAt) < Date.parse(ours.updatedAt);
   if (seen && homeAssistantSeesMedia(seen) && !stale) {
-    return { origin: "home-assistant" as const, state: seen.state, title: seen.title, artist: seen.artist, art: seen.art, durationMs: seen.durationMs, positionMs: seen.positionMs, source: seen.source };
+    // The YouTube Music track the song was matched to, once the Echo watcher or a tap on the cover has found one.
+    const videoId = seen.title && seen.artist ? matched(seen.artist, seen.title) : null;
+    return { origin: "home-assistant" as const, videoId, state: seen.state, title: seen.title, artist: seen.artist, art: seen.art, durationMs: seen.durationMs, positionMs: seen.positionMs, source: seen.source };
   }
   return fromOurs;
 }
@@ -126,6 +135,7 @@ export function registerAlexaRoomRoutes(api: Hono<ApiEnvironment>, dependencies:
   const settings = dependencies.roomSettings ?? createAlexaRoomSettings();
   const homeAssistant = dependencies.control?.homeAssistant ?? defaultHomeAssistant;
   const audioPlans = dependencies.audioPlans ?? alexaAudioPlans;
+  const echoMatcher = () => dependencies.echoMatcher ?? sharedEchoMatcher();
   const planOf = (userId: number, skill: AlexaSkillKind, record: NowPlaying) => skill === "books" || skill === "movies" ? null : audioPlans.peek(userId, skill, record.videoId);
 
   api.use("/alexa/*", async (context, next) => {
@@ -158,7 +168,7 @@ export function registerAlexaRoomRoutes(api: Hono<ApiEnvironment>, dependencies:
         nowPlaying,
         pending,
         homeAssistant: homeAssistantState && { entity: homeAssistantState.entity, error: homeAssistantState.error, ...homeAssistantState.report },
-        current: roomCurrent(nowPlaying, homeAssistantState?.report ?? null),
+        current: roomCurrent(nowPlaying, homeAssistantState?.report ?? null, (artist, title) => echoMatcher().peek(userId, artist, title)),
         devices: members.map((device) => publicDevice(device, at)),
       };
     }))).sort((a, b) => a.room.localeCompare(b.room));

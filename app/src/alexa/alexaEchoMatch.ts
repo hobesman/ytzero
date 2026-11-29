@@ -85,6 +85,11 @@ export function createEchoMatcher(dependencies: EchoMatcherDependencies) {
   // A search result accepted by a close title has its own song key, so the catalogue can't find it by the Echo's.
   const found = new Map<string, string>();
   const searches: number[] = [];
+  // A tap on the room's cover and the watcher can ask for the same song at once: they share one lookup.
+  const inFlight = new Map<string, Promise<EchoMatch>>();
+  // Each profile's songs matched lately, so now playing can name the track without a lookup.
+  const matched = new Map<string, string>();
+  const profileKey = (userId: number, key: string) => `${userId}\n${key}`;
 
   async function fromCatalogue(userId: number, key: string, durationMs: number | null): Promise<string | null> {
     const rows = await db.prepare(`
@@ -114,36 +119,56 @@ export function createEchoMatcher(dependencies: EchoMatcherDependencies) {
     while (map.size > MAX_MISSES) map.delete(map.keys().next().value!);
   }
 
+  async function find(userId: number, key: string, song: EchoSong): Promise<EchoMatch> {
+    const known = await fromCatalogue(userId, key, song.durationMs);
+    if (known) return { videoId: known, via: "catalogue" };
+    const searched = found.get(key);
+    if (searched) return { videoId: searched, via: "catalogue" };
+    const at = now();
+    const missedAt = misses.get(key);
+    if (missedAt != null && at - missedAt < ECHO_MISS_TTL_MS) return { videoId: null, reason: "recent-miss" };
+    if (!searchAllowed(at)) return { videoId: null, reason: "rate-limited" };
+    searches.push(at);
+    let results: MusicTrack[];
+    try {
+      const artist = song.artist.split(/,|&|\bx\b/i)[0].trim() || song.artist;
+      results = await dependencies.search(userId, `${artist} ${song.title}`.slice(0, 200));
+    } catch (error) {
+      return { videoId: null, reason: "search-failed", error: error instanceof Error ? error.message : String(error) };
+    }
+    const accepted = results.filter((track) => acceptsSearchResult(song, track));
+    if (!accepted.length) {
+      remember(misses, key, at);
+      return { videoId: null, reason: "no-match" };
+    }
+    await dependencies.remember(accepted);
+    // The search's tracks are in the catalogue now, so the same tie-breaks pick among them and any already there.
+    const pick = await fromCatalogue(userId, key, song.durationMs)
+      ?? best(accepted.map((track) => ({ ...track, known: false, disliked: false })), song.durationMs)!.videoId;
+    remember(found, key, pick);
+    return { videoId: pick, via: "search" };
+  }
+
   return {
-    async match(userId: number, song: EchoSong): Promise<EchoMatch> {
+    /** The song's track. Asked again while a lookup for it runs, it waits for that one. */
+    match(userId: number, song: EchoSong): Promise<EchoMatch> {
       const key = songKey(song.artist, song.title);
-      const known = await fromCatalogue(userId, key, song.durationMs);
-      if (known) return { videoId: known, via: "catalogue" };
-      const searched = found.get(key);
-      if (searched) return { videoId: searched, via: "catalogue" };
-      const at = now();
-      const missedAt = misses.get(key);
-      if (missedAt != null && at - missedAt < ECHO_MISS_TTL_MS) return { videoId: null, reason: "recent-miss" };
-      if (!searchAllowed(at)) return { videoId: null, reason: "rate-limited" };
-      searches.push(at);
-      let results: MusicTrack[];
-      try {
-        const artist = song.artist.split(/,|&|\bx\b/i)[0].trim() || song.artist;
-        results = await dependencies.search(userId, `${artist} ${song.title}`.slice(0, 200));
-      } catch (error) {
-        return { videoId: null, reason: "search-failed", error: error instanceof Error ? error.message : String(error) };
-      }
-      const accepted = results.filter((track) => acceptsSearchResult(song, track));
-      if (!accepted.length) {
-        remember(misses, key, at);
-        return { videoId: null, reason: "no-match" };
-      }
-      await dependencies.remember(accepted);
-      // The search's tracks are in the catalogue now, so the same tie-breaks pick among them and any already there.
-      const pick = await fromCatalogue(userId, key, song.durationMs)
-        ?? best(accepted.map((track) => ({ ...track, known: false, disliked: false })), song.durationMs)!.videoId;
-      remember(found, key, pick);
-      return { videoId: pick, via: "search" };
+      const slot = profileKey(userId, key);
+      const running = inFlight.get(slot);
+      if (running) return running;
+      const attempt = find(userId, key, song)
+        .then((result) => {
+          if (result.videoId !== null) remember(matched, slot, result.videoId);
+          return result;
+        })
+        .finally(() => inFlight.delete(slot));
+      inFlight.set(slot, attempt);
+      return attempt;
+    },
+
+    /** The track last matched for a song, if any, without looking anything up. */
+    peek(userId: number, artist: string, title: string): string | null {
+      return matched.get(profileKey(userId, songKey(artist, title))) ?? null;
     },
   };
 }
