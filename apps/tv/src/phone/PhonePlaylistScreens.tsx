@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
 import type { YtZeroApi } from "../api";
 import type { Translate } from "../i18n";
 import { normalizePlaylistSort, playlistContinueTarget, playlistQueue, playlistVideos, type PlaylistSort } from "../playlist";
 import type { OpenVideo } from "../playbackQueue";
 import type { FollowedPlaylist, Language, Video } from "../types";
 import { PhoneChip } from "./PhoneChip";
+import { PhonePlaylistRow } from "./PhonePlaylistRow";
 import { PhoneVideoCard } from "./PhoneVideoCard";
 import { useOpenShort } from "./PhoneShorts";
 import { phoneColors, phoneType } from "./phoneTheme";
@@ -34,15 +35,8 @@ export function PhoneFollowedPlaylistsScreen({ api, t, onOpenPlaylist }: { api: 
   if (loading) return <View style={styles.center}><ActivityIndicator color={phoneColors.text} size="large" accessibilityLabel={t("loadingPlaylists")} /></View>;
   return <FlatList data={playlists} keyExtractor={(item) => item.playlist_id}
     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={phoneColors.text} colors={[phoneColors.accent]} progressBackgroundColor={phoneColors.surface} />}
-    renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={item.title} onPress={() => onOpenPlaylist(item)}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-      <View style={styles.thumbnail}>{item.thumbnail ? <Image source={source(item.thumbnail)!} style={styles.fill} resizeMode="cover" /> : null}</View>
-      <View style={styles.copy}>
-        <Text numberOfLines={2} style={styles.title}>{item.title}</Text>
-        <Text numberOfLines={1} style={styles.meta}>{item.channel_title}</Text>
-        <Text numberOfLines={1} style={styles.meta}>{`${item.video_count} ${t("videos")}`}</Text>
-      </View>
-    </Pressable>}
+    renderItem={({ item }) => <PhonePlaylistRow title={item.title} channelTitle={item.channel_title} count={`${item.video_count} ${t("videos")}`}
+      thumbnail={item.thumbnail ? source(item.thumbnail) : null} onPress={() => onOpenPlaylist(item)} />}
     ListEmptyComponent={<View style={styles.center}>
       <Text style={styles.emptyText}>{error ? t("playlistsLoadError") : t("tvEmptyFollowedPlaylistsEmptyDescription")}</Text>
       {error ? <PhoneChip label={t("tryAgain")} onPress={() => void load()} /> : null}
@@ -103,12 +97,6 @@ export function PhonePlaylistScreen({ api, playlistId, language, t, videoUpdate,
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14, padding: 32 },
-  row: { flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingVertical: 8 },
-  pressed: { backgroundColor: "rgba(255,255,255,0.06)" },
-  thumbnail: { width: 160, aspectRatio: 16 / 9, borderRadius: 8, overflow: "hidden", backgroundColor: phoneColors.surface },
-  fill: { width: "100%", height: "100%" },
-  copy: { flex: 1, gap: 3 },
-  title: { ...phoneType.title, color: phoneColors.text },
   meta: { ...phoneType.caption, color: phoneColors.textMuted },
   header: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 16, gap: 6 },
   heading: { ...phoneType.heading, color: phoneColors.text },
