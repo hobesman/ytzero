@@ -35,6 +35,24 @@ function beginAuthenticationNavigation() {
   window.location.replace(window.location.href);
 }
 
+/**
+ * The room page controls the Echos, whose rooms and library belong to the
+ * Alexa profile, so its requests ask the server to run as that profile; a phone
+ * signed in as its owner can then use the page too (see alexaRoomRemote.ts).
+ */
+export const ROOM_REMOTE_HEADER = "X-YTZero-Room";
+
+export function isRoomPage(pathname: string): boolean {
+  return /^\/room(\/|$)/.test(pathname);
+}
+
+function withRoomRemote(init: RequestInit | undefined): RequestInit | undefined {
+  if (typeof window === "undefined" || !isRoomPage(window.location.pathname)) return init;
+  const headers = new Headers(init?.headers);
+  headers.set(ROOM_REMOTE_HEADER, "1");
+  return { ...init, headers };
+}
+
 /** Fetch an application API resource without following an auth-proxy redirect. */
 export async function apiFetch(
   input: RequestInfo | URL,
@@ -43,7 +61,7 @@ export async function apiFetch(
 ): Promise<Response> {
   if (authenticationNavigationStarted) return navigationPending;
 
-  const response = await fetch(input, { ...init, redirect: "manual" });
+  const response = await fetch(input, { ...withRoomRemote(init), redirect: "manual" });
   if (!shouldNavigateForAuthentication(response, input, options?.suppressAuthenticationNavigation)) return response;
 
   beginAuthenticationNavigation();

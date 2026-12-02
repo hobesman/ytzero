@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isAuthenticationRedirect, isExpiredApiSession, shouldNavigateForAuthentication } from "./apiTransport";
+import { isAuthenticationRedirect, isExpiredApiSession, isRoomPage, shouldNavigateForAuthentication } from "./apiTransport";
 
 describe("API authentication redirect detection", () => {
   test("recognizes a manual cross-origin redirect from a forward-auth proxy", () => {
@@ -21,5 +21,14 @@ describe("API authentication redirect detection", () => {
     const unauthorized = { type: "basic" as ResponseType, status: 401 };
     expect(shouldNavigateForAuthentication(unauthorized, "/api/settings")).toBe(true);
     expect(shouldNavigateForAuthentication(unauthorized, "/api/settings", true)).toBe(false);
+  });
+});
+
+describe("room page requests", () => {
+  test("only the room page asks to act as the Alexa profile", () => {
+    expect(isRoomPage("/room")).toBe(true);
+    expect(isRoomPage("/room/Kitchen/music")).toBe(true);
+    expect(isRoomPage("/rooms")).toBe(false);
+    expect(isRoomPage("/watch/room")).toBe(false);
   });
 });

@@ -386,8 +386,11 @@ skill, with the same room name for both.
   minutes, have that one Echo hear "ask Hoban Music to pair" and "ask Hoban
   Tube to pair". Each skill takes the waiting room once.
 
-The API needs a signed-in session as the profile in `YTZERO_ALEXA_PROFILE`,
-since the records belong to the profile the skills play as:
+The records belong to the profile the skills play as, the one in
+`YTZERO_ALEXA_PROFILE`. The API acts as that profile for a session signed in
+as it, or for any signed-in adult profile whose request carries the header
+`X-YTZero-Room: 1`, as the room page's requests do (see *Remote control from
+a phone* below):
 
 | Request | Does |
 | --- | --- |
@@ -608,6 +611,17 @@ Behind proxy-header login, the proxy's own session decides. The TV code
 pairing is for the TV app only: a browser page can't use its token.
 
 **Times** show in the tablet's own time zone, so set it in Android's settings.
+
+**Remote control from a phone.** Any adult profile can open the room page
+(`/room/<Room>`) on its own phone, signed in as itself, and control the Echos
+from there: no signing out and no private window. The page's requests ask the
+server to act as the profile in `YTZERO_ALEXA_PROFILE`, so the phone shows the
+same rooms, queues and history as the tablet, and its Music and Videos tabs
+show that profile's library, subscriptions and videos in progress. Only the
+room controls and those tabs' reads switch profile; settings, the session's
+renewal and everything else on the server stay with the signed-in profile,
+and a child profile is refused as before. Add the page to the phone's home
+screen to open it like an app.
 
 **The cover.** A song shows its album's cover, even when what plays is the
 music video: YT Zero finds the album track of the same song, in its own

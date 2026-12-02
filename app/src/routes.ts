@@ -11,13 +11,8 @@ import { isChildUser } from "./childTime";
 import { beginMutation, maintenanceStatus } from "./maintenance";
 import { permissionAreaForMutation, permissionAreasForSettings, PIN_PROTECTED_PERMISSION_AREAS, type ProfilePermissionArea } from "./profilePermissions";
 import { ensureAccessControl, hasPermission } from "./accessControl";
-import {
-  authMethod,
-  AUTH_SESSION_COOKIE,
-  validateSession,
-  resolveProxyUser,
-  resolveProxyPermissionGroupUuid,
-} from "./auth";
+import { authMethod, AUTH_SESSION_COOKIE, validateSession, resolveProxyUser, resolveProxyPermissionGroupUuid } from "./auth";
+import { alexaRoomRemote } from "./alexa/alexaRoomRemote";
 import { authenticateBearerRequest, authSessionToken, isAuthFreePath, revalidateBearerRequest } from "./deviceSessionAuth";
 import { registerSystemRoutes } from "./routes/systemRoutes";
 import { registerNotificationRoutes } from "./routes/notificationRoutes";
@@ -251,6 +246,7 @@ api.use("*", async (c, next) => {
   if (isAuthFreePath(path)) return next();
   return c.json({ error: "unauthenticated", method }, 401);
 });
+api.use("*", alexaRoomRemote()); // The room page on any adult profile acts as the Alexa profile; see alexaRoomRemote.ts.
 
 // Maintenance operations (restore and database migration) take an exclusive
 // application-level write lease. Existing mutations are allowed to finish;
