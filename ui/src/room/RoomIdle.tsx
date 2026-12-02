@@ -7,7 +7,7 @@ import { useNow } from "./useRoomState";
 /**
  * The dim screen shown when nothing plays: a clock in the tablet's own time
  * zone and what played last. It drifts a few pixels each minute so nothing
- * stays lit in one place all day. A touch anywhere wakes the page.
+ * stays lit in one place all day. A touch anywhere wakes the page, and only wakes it (see useWakeTap.ts).
  */
 export function RoomIdle({ roomName, last, lastAt }: { roomName: string; last: RoomCurrent | null; lastAt: string | null }) {
   const { t, locale } = useI18n();

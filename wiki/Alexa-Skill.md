@@ -597,7 +597,8 @@ its own after a minute untouched.
 - Start URL: `https://<your YT Zero address>/room/Kitchen`.
 - Turn on **Keep Screen On** and **Start on Boot**.
 - Leave the screen saver off; the page dims itself to a clock when nothing
-  plays.
+  plays. A tap on the clock only wakes the page: it doesn't press the button
+  that appears under your finger.
 
 The ytzero Android app is a native TV app and can't show this page. Any
 browser that keeps the screen on works. The page also asks the browser to

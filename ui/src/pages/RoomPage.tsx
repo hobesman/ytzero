@@ -13,6 +13,7 @@ import { RoomNowPlaying, skillName, type SkillNames } from "../room/RoomNowPlayi
 import { RoomSetup } from "../room/RoomSetup";
 import { RoomVideoTab } from "../room/RoomVideoTab";
 import { useOpenPlaying } from "../room/useOpenPlaying";
+import { useWakeTap } from "../room/useWakeTap";
 import {
   ROOM_LYRICS_KEY, ROOM_STORAGE_KEY, deviceTimeZone, findRoom, isIdle, lastPlayedAt, roomDisplay, roomPath, storedRoom,
 } from "../room/roomState";
@@ -88,6 +89,7 @@ export default function RoomPage() {
     setLastTouch(at);
   }, []);
   const setupPress = useLongPress(() => setSetupOpen(true));
+  const wakeTap = useWakeTap(idle);
   const clock = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: deviceTimeZone() }).format(now);
 
   const roomOptions = useMemo(() => (snapshot?.rooms.rooms ?? []).map((item) => ({
@@ -110,7 +112,7 @@ export default function RoomPage() {
   if (!homeRoom) return <div className="room-page room-page--setup">{setup}</div>;
   if (forbidden) return <div className="room-page"><EmptyState icon={<Home />} title={t("roomNotAllowed")} /></div>;
 
-  return <div className={`room-page${idle ? " room-page--idle" : ""}`} onPointerDown={touch} onKeyDown={touch}>
+  return <div className={`room-page${idle ? " room-page--idle" : ""}`} onPointerDown={touch} onKeyDown={touch} {...wakeTap}>
     {idle ? <RoomIdle roomName={roomName} last={display.kind === "idle" ? display.last : null} lastAt={lastPlayedAt(room)} /> : <>
       <header className="room-page__bar">
         <button type="button" className="room-page__room" {...setupPress} aria-label={t("roomSetupOpen", { room: roomName })}>
