@@ -46,7 +46,6 @@ function VideoSearchResults({ query, roomName, onPlay, onClear, onOpenPlaylist, 
   const answer = useMusicData(useCallback(() => api.youtubeSearch(query), [query]));
   const results = { ...answer, data: answer.data ? answer.data.results.filter(searchPlayable).slice(0, 20) : null };
   return <>
-  <RoomPlaylistShelf playlists={answer.data?.playlists ?? []} roomName={roomName} onOpen={onOpenPlaylist} onPlay={onPlayPlaylist} />
   <section className="music-shelf">
     <SectionHeader title={t("roomVideoResults", { query })} level={2}
       actions={<Button size="lg" variant="ghost" leadingIcon={<X />} onClick={onClear}>{t("roomSearchClear")}</Button>} />
@@ -60,6 +59,7 @@ function VideoSearchResults({ query, roomName, onPlay, onClear, onOpenPlaylist, 
           actions={<Button size="lg" variant="primary" leadingIcon={<Play />} onClick={() => onPlay(result)}>{t("roomPlayIn", { room: roomName })}</Button>} />)}
       </List>}
   </section>
+  <RoomPlaylistShelf playlists={answer.data?.playlists ?? []} roomName={roomName} onOpen={onOpenPlaylist} onPlay={onPlayPlaylist} />
   </>;
 }
 
