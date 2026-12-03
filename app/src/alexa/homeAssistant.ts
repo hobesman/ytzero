@@ -66,6 +66,8 @@ export class HomeAssistantError extends Error {
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 const ENTITY_ID = /^media_player\.[a-z0-9_]+$/;
+/** Renders to a JSON list of the media player entity IDs whose device is a speaker group. */
+export const SPEAKER_GROUPS_TEMPLATE = "{{ states.media_player | map(attribute='entity_id') | select('is_device_attr', 'model', 'Speaker Group') | list | tojson }}";
 export const isMediaPlayerEntity = (value: unknown): value is string => typeof value === "string" && ENTITY_ID.test(value);
 
 /** Home Assistant's REST API, as far as the bridge uses it. */
@@ -99,6 +101,16 @@ export function createHomeAssistantClient(config: HomeAssistantConfig, fetcher: 
     async mediaPlayers(): Promise<HomeAssistantState[]> {
       const states = await call<HomeAssistantState[]>("GET", "/api/states");
       return (Array.isArray(states) ? states : []).filter((state) => isMediaPlayerEntity(state?.entity_id));
+    },
+
+    /**
+     * The media players that are Alexa speaker groups, not one Echo. Alexa Media
+     * Player gives each group a device whose model is "Speaker Group"; that is in
+     * the device registry, which the REST API reaches only through a template.
+     */
+    async speakerGroups(): Promise<string[]> {
+      const groups = await call<unknown>("POST", "/api/template", { template: SPEAKER_GROUPS_TEMPLATE });
+      return Array.isArray(groups) ? groups.filter(isMediaPlayerEntity) : [];
     },
 
     async service(service: MediaPlayerService, entityId: string, data: Record<string, unknown> = {}): Promise<void> {

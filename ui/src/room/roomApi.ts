@@ -99,7 +99,8 @@ export type RoomVideoRequest = { kind: "video"; videoId: string; title?: string;
 export type HomeAssistantPlayers = {
   enabled: boolean;
   reason?: string;
-  mediaPlayers: { entity: string; name: string | null; state: string; alexa: boolean }[];
+  /** `group`: an Alexa speaker group rather than one Echo. Absent from a server too old to say. */
+  mediaPlayers: { entity: string; name: string | null; state: string; alexa: boolean; group?: boolean }[];
 };
 
 export type RoomPairResult = { room: string; entity: string; paired: AlexaSkill[]; failed: { skill: AlexaSkill; reason: string }[] };

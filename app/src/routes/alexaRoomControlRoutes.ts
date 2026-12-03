@@ -12,6 +12,7 @@ import {
   alexaInvocations, createHomeAssistantClient, homeAssistantConfig, homeAssistantReport, HomeAssistantError, isAlexaMediaPlayer,
   isMediaPlayerEntity, type AlexaInvocations, type HomeAssistantClient, type HomeAssistantReport,
 } from "../alexa/homeAssistant";
+import { log } from "../logger";
 import { musicTracks } from "../music/musicCatalog";
 import { parseStationSeed } from "../music/musicStation";
 import { registerAlexaBookApiRoutes, type BookClient } from "./alexaBookApiRoutes";
@@ -133,12 +134,21 @@ export function registerAlexaRoomControlRoutes(api: Hono<ApiEnvironment>, depend
     if ("disabled" in client) return context.json({ enabled: false, reason: client.disabled, invocations: names, mediaPlayers: [] });
     try {
       const all = context.req.query("all") === "1";
-      const states = (await client.mediaPlayers()).filter((state) => all || isAlexaMediaPlayer(state));
+      // Which are speaker groups only labels the list, so a failed lookup lists them unlabelled.
+      const [players, groupIds] = await Promise.all([
+        client.mediaPlayers(),
+        client.speakerGroups().catch((error: unknown) => {
+          log.warn("alexa.home_assistant_groups_failed", { error: error instanceof Error ? error.message : String(error) });
+          return [] as string[];
+        }),
+      ]);
+      const groups = new Set(groupIds);
+      const states = players.filter((state) => all || isAlexaMediaPlayer(state));
       return context.json({
         enabled: true, invocations: names,
         mediaPlayers: states.map((state) => ({
           entity: state.entity_id, name: typeof state.attributes?.friendly_name === "string" ? state.attributes.friendly_name : null,
-          state: state.state, alexa: isAlexaMediaPlayer(state),
+          state: state.state, alexa: isAlexaMediaPlayer(state), group: groups.has(state.entity_id),
         })).sort((a, b) => (a.name ?? a.entity).localeCompare(b.name ?? b.entity)),
       });
     } catch (error) {

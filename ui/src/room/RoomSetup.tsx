@@ -57,7 +57,11 @@ export function RoomSetup({ open, onOpenChange, homeRoom, rooms, onChooseRoom, o
 
   const options = [
     { value: "", label: t("roomSetupEchoNone") },
-    ...(players?.mediaPlayers ?? []).map((player) => ({ value: player.entity, label: player.name ?? player.entity, searchText: player.entity })),
+    // A speaker group looks like one Echo in Home Assistant; marked, so it isn't chosen for one room by mistake.
+    ...(players?.mediaPlayers ?? []).map((player) => {
+      const name = player.name ?? player.entity;
+      return { value: player.entity, label: player.group ? t("roomSetupEchoGroup", { name }) : name, searchText: player.entity };
+    }),
   ];
   if (entity && !options.some((option) => option.value === entity)) options.push({ value: entity, label: entity, searchText: entity });
 
