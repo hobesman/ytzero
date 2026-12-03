@@ -11,7 +11,7 @@ import { decodePlaybackToken, encodePlaybackToken } from "./alexaPlayback";
 import { createAlexaRoomStore, type AlexaRoomStore } from "./alexaRooms";
 import { createAlexaRoomSettings, type AlexaRoomSettings } from "./alexaRoomSettings";
 import {
-  alexaInvocations, createHomeAssistantClient, homeAssistantConfig, homeAssistantReport, type HomeAssistantState,
+  alexaInvocations, createHomeAssistantClient, homeAssistantConfig, homeAssistantReport, SPEAKER_GROUPS_TEMPLATE, type HomeAssistantState,
 } from "./homeAssistant";
 
 const NOW = Date.parse("2030-06-01T12:00:00Z");
@@ -19,6 +19,8 @@ const id = (n: number) => `vid${String(n).padStart(8, "0")}`;
 const KITCHEN = "amzn1.ask.device.KITCHEN";
 const KITCHEN_VIDEO = "amzn1.ask.device.KITCHEN-VIDEO";
 const ENTITY = "media_player.kitchen_echo";
+/** An Alexa speaker group, which Home Assistant lists like one Echo. */
+const GROUP = "media_player.inside";
 const settings: AlexaConfig = {
   musicSkillId: "amzn1.ask.skill.music", videoSkillId: "amzn1.ask.skill.video", profile: "1", secret: "s".repeat(40), publicUrl: "https://yt.example.com",
 };
@@ -89,12 +91,19 @@ describe("playback token", () => {
 function fakeHomeAssistant() {
   const states = new Map<string, HomeAssistantState>([[ENTITY, { entity_id: ENTITY, state: "idle", attributes: { friendly_name: "Kitchen Echo", last_called: false } }]]);
   states.set("media_player.living_room_tv", { entity_id: "media_player.living_room_tv", state: "off", attributes: { friendly_name: "TV" } });
+  states.set(GROUP, { entity_id: GROUP, state: "idle", attributes: { friendly_name: "Inside", last_called: false } });
   const services: { service: string; data: Record<string, unknown> }[] = [];
   const failing = new Set<string>();
   const onCommand: ((command: string) => Promise<void>)[] = [];
+  const templates: string[] = [];
   const fetcher = async (url: string, init?: RequestInit) => {
     const path = new URL(url).pathname;
     if (path === "/api/states") return Response.json([...states.values()]);
+    if (path === "/api/template") {
+      templates.push(JSON.parse(String(init?.body ?? "{}")).template);
+      // Home Assistant answers a template as text/plain, here the JSON the template renders.
+      return failing.has("template") ? new Response("error", { status: 400 }) : new Response(JSON.stringify([GROUP]), { headers: { "content-type": "text/plain" } });
+    }
     if (path.startsWith("/api/states/")) {
       const state = states.get(path.slice("/api/states/".length));
       return state ? Response.json(state) : new Response("not found", { status: 404 });
@@ -106,7 +115,7 @@ function fakeHomeAssistant() {
     if (service === "play_media") for (const handler of onCommand) await handler(data.media_content_id);
     return Response.json([]);
   };
-  return { client: createHomeAssistantClient({ url: "http://ha.local:8123", token: "tok" }, fetcher), states, services, failing, onCommand };
+  return { client: createHomeAssistantClient({ url: "http://ha.local:8123", token: "tok" }, fetcher), states, services, failing, onCommand, templates };
 }
 
 describe("room controls through home assistant", () => {
@@ -177,13 +186,24 @@ describe("room controls through home assistant", () => {
 
   test("lists Home Assistant's Alexa media players and maps a room to one that exists", async () => {
     const listed = await call("GET", "/alexa/home-assistant");
-    expect(listed.body).toMatchObject({ enabled: true, invocations: { music: "hoban music" }, mediaPlayers: [{ entity: ENTITY, name: "Kitchen Echo", alexa: true }] });
-    expect((await call("GET", "/alexa/home-assistant?all=1")).body.mediaPlayers).toHaveLength(2);
+    expect(listed.body).toMatchObject({
+      enabled: true, invocations: { music: "hoban music" },
+      mediaPlayers: [{ entity: GROUP, name: "Inside", alexa: true, group: true }, { entity: ENTITY, name: "Kitchen Echo", alexa: true, group: false }],
+    });
+    expect(ha.templates).toEqual([SPEAKER_GROUPS_TEMPLATE]);
+    expect((await call("GET", "/alexa/home-assistant?all=1")).body.mediaPlayers).toHaveLength(3);
     expect((await call("PUT", "/alexa/rooms/Kitchen/entity", { entity: "media_player.nowhere" })).status).toBe(400);
     expect((await call("PUT", "/alexa/rooms/Kitchen/entity", { entity: "light.kitchen" })).status).toBe(400);
     expect((await setEntity()).body).toEqual({ room: "Kitchen", entity: ENTITY });
     // A room with an Echo entity shows before any device is paired.
     expect((await call("GET", "/alexa/rooms")).body.rooms).toMatchObject([{ room: "Kitchen", devices: [], homeAssistant: { entity: ENTITY, state: "idle" } }]);
+  });
+
+  test("still lists the media players, unlabelled, when Home Assistant can't say which are groups", async () => {
+    ha.failing.add("template");
+    const listed = await call("GET", "/alexa/home-assistant");
+    expect(listed.status).toBe(200);
+    expect(listed.body.mediaPlayers).toMatchObject([{ entity: GROUP, group: false }, { entity: ENTITY, group: false }]);
   });
 
   test("pairs the room's Echo with both skills in one call", async () => {
