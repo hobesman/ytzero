@@ -102,7 +102,11 @@ class YtZeroMusicPlayerModule : Module() {
     }
 
     override fun onEvents(player: Player, events: Player.Events) {
-      if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED)) {
+      // A song that follows on by itself changes neither, so the song and its length changing report too.
+      if (events.containsAny(
+          Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED,
+          Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED,
+        )) {
         if (player.playbackState == Player.STATE_READY) consecutiveErrors = 0
         sendState(player)
       }

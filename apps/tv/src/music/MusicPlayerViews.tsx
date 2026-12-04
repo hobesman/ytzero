@@ -12,18 +12,27 @@ import { current, playingFrom, upNext } from "./musicQueue";
 import type { MusicSession, MusicSessionState } from "./musicSession";
 import { durationLabel, MusicArtwork, MusicTrackRow } from "./MusicTrackRow";
 
-/** The playing song's position, read from the player every second while shown. */
-function usePosition(state: MusicSessionState, active: boolean) {
-  const [position, setPosition] = useState(state.player?.position ?? 0);
+type Progress = { videoId: string | null; position: number; duration: number | null };
+
+/**
+ * The playing song's position and length, read from the player every second while shown.
+ * The length is read too: a song that follows on by itself sends no state change, so the
+ * session's player state would keep the previous song's length.
+ */
+function useProgress(state: MusicSessionState, track: MusicTrack | null, active: boolean) {
+  const fromState = (): Progress => ({ videoId: state.player?.videoId ?? null, position: state.player?.position ?? 0, duration: state.player?.duration ?? null });
+  const [progress, setProgress] = useState(fromState);
   useEffect(() => {
-    setPosition(state.player?.position ?? 0);
+    setProgress(fromState());
     if (!active) return;
-    const read = () => { void musicPlayer.getState().then((player) => { if (player) setPosition(player.position); }); };
+    const read = () => { void musicPlayer.getState().then((player) => { if (player) setProgress({ videoId: player.videoId, position: player.position, duration: player.duration }); }); };
     read();
     const timer = setInterval(read, 1000);
     return () => clearInterval(timer);
   }, [active, state.player?.videoId, state.player?.playing, state.player?.position]);
-  return position;
+  // The player's length belongs to the song it was read for; until then, the catalogue's.
+  const own = progress.videoId === track?.videoId ? progress.duration : null;
+  return { position: progress.position, duration: own ?? track?.duration ?? 0 };
 }
 
 function useSleepTimerState() {
@@ -48,9 +57,8 @@ function Control({ label, onPress, children, size = 48, primary }: { label: stri
 /** The bar above the tabs while a station plays; tapping it opens the player. */
 export function MusicMiniBar({ api, session, state, t, onOpen }: { api: MusicApi; session: MusicSession; state: MusicSessionState; t: Translate; onOpen: () => void }) {
   const track = current(state.queue);
-  const position = usePosition(state, true);
+  const { position, duration } = useProgress(state, track ?? null, true);
   if (!track && !state.starting) return null;
-  const duration = state.player?.duration ?? track?.duration ?? 0;
   const playing = state.player?.playing ?? false;
   return <Pressable accessibilityRole="button" accessibilityLabel={t("musicNowPlaying")} onPress={onOpen} style={styles.mini}>
     <View style={[styles.miniProgress, { width: `${duration ? Math.min(100, (position / duration) * 100) : 0}%` }]} />
@@ -85,12 +93,11 @@ export function MusicNowPlaying({ api, session, state, t, onClose, onAddToPlayli
   const [barWidth, setBarWidth] = useState(1);
   const sleep = useSleepTimerState();
   const track = current(state.queue);
-  const position = usePosition(state, true);
+  const { position, duration } = useProgress(state, track ?? null, true);
   const next = upNext(state.queue);
   const first = (state.queue?.index ?? 0) + 1;
   const source = playingFrom(state.queue);
   if (!track) return null;
-  const duration = state.player?.duration ?? track.duration ?? 0;
   const playing = state.player?.playing ?? false;
   const liked = track.rating === 1;
   // A landscape screen is short, so the artwork gives way to keep the controls in view.
