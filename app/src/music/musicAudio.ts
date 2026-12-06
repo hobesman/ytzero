@@ -2,7 +2,8 @@ import { parseAudioContentRange, parseAudioRange } from "../audioRange";
 
 /** Bytes fetched ahead for the next song: a few seconds of audio, enough to start at once. */
 export const MUSIC_PREPARE_BYTES = 262_144;
-const PREPARED_TTL_MS = 3 * 60_000;
+// The next song is prepared as the one before it starts, so this outlasts a long song.
+const PREPARED_TTL_MS = 15 * 60_000;
 const PREPARED_LIMIT = 8;
 /** Each later piece fetched while a song streams: about a minute of audio. */
 export const MUSIC_STREAM_PIECE_BYTES = 1_048_576;

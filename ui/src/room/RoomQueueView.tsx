@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 import { EmptyState, MenuLoading, SectionHeader } from "../components/ui";
 import type { MusicTrack } from "../music/musicApi";
 import { MusicNote, MusicTrackList, useMusicData } from "../music/MusicParts";
-import { roomApi, type AlexaSkill, type RoomHistoryItem } from "./roomApi";
+import { roomApi, type AlexaSkill, type RoomCurrent, type RoomHistoryItem } from "./roomApi";
 
 /** A song in a room list as the music page's track rows show it. */
 function asTrack(song: { videoId: string; title: string; artist: string; art: string; durationMs: number | null }): MusicTrack {
@@ -38,21 +38,27 @@ export function RoomRecentlyPlayed({ roomName, skill, playingId, onPlay, childre
 }
 
 /** The music tab's queue: what plays next in the room, and what played there lately. */
-export function RoomMusicQueue({ roomName, playingId, onPlaySongs }: {
+export function RoomMusicQueue({ roomName, playingId, current, onPlaySongs }: {
   roomName: string; playingId: string | null;
+  /** What the room's screen shows: when another app, such as Amazon Music, plays there, its queue isn't ours to show. */
+  current?: RoomCurrent | null;
   /** Plays these songs in the room, from the first. */
   onPlaySongs: (tracks: MusicTrack[], from: number, title: string) => void;
 }) {
   const { t } = useI18n();
   const upcoming = useMusicData(useCallback(() => roomApi.upcoming(roomName), [roomName]));
   const songs = upcoming.data?.songs.map(asTrack) ?? [];
+  const elsewhere = !upcoming.data?.playing && current?.origin === "home-assistant" && current.state === "playing";
+  const idle = elsewhere
+    ? current?.source ? t("roomUpNextElsewhere", { room: roomName, source: current.source }) : t("roomUpNextElsewhereUnnamed", { room: roomName })
+    : t("roomUpNextIdle", { room: roomName });
   return <>
     <section className="music-shelf">
-      <SectionHeader title={t("roomUpNext")} level={2} description={upcoming.data?.playing ? undefined : t("roomUpNextIdle", { room: roomName })} />
+      <SectionHeader title={t("roomUpNext")} level={2} description={upcoming.data?.playing ? undefined : idle} />
       {upcoming.failed ? <MusicNote text={t("roomQueueLoadFailed")} onRetry={upcoming.retry} />
         : !upcoming.data ? <MenuLoading label={t("loading")} />
         : songs.length ? <MusicTrackList menu={false} tracks={songs} playingId={playingId} onPlay={(_track, index) => onPlaySongs(songs, index, t("roomUpNext"))} />
-        : upcoming.data.playing ? null : <EmptyState compact icon={<ListMusic />} title={t("roomUpNextNothing")} />}
+        : upcoming.data.playing || elsewhere ? null : <EmptyState compact icon={<ListMusic />} title={t("roomUpNextNothing")} />}
       {upcoming.data?.playing && upcoming.data.station
         ? <p className="room-music__hint room-queue__station"><Radio aria-hidden="true" />{t("roomUpNextStation")}</p> : null}
     </section>

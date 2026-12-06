@@ -2,6 +2,7 @@ import type { Context, Hono } from "hono";
 import type { AlexaSkillKind } from "../alexa/alexaNowPlaying";
 import { decodePlaybackToken } from "../alexa/alexaPlayback";
 import { roomRecord } from "../alexa/alexaRoomControl";
+import { alexaNextPicks, type AlexaNextPicks } from "../alexa/alexaNextPicks";
 import { createAlexaRoomHistory, type AlexaRoomHistory } from "../alexa/alexaRoomHistory";
 import { normalizeRoomName, type AlexaRoomStore } from "../alexa/alexaRooms";
 import type { AlexaRoomSettings } from "../alexa/alexaRoomSettings";
@@ -16,6 +17,8 @@ export interface AlexaRoomHistoryDependencies {
   settings: AlexaRoomSettings;
   history?: AlexaRoomHistory;
   findTracks?: (videoIds: readonly string[]) => Promise<Map<string, StoredMusicTrack>>;
+  /** The song the music skill chose to follow each stream; see alexaNextPicks.ts. */
+  nextPicks?: AlexaNextPicks;
 }
 
 /** How many songs of a queue "up next" lists. */
@@ -28,11 +31,12 @@ export interface UpcomingSong { videoId: string; title: string; artist: string; 
  * The room's queue as the tablet shows it: what the room's Echo played lately
  * (this room's, not the profile's whole history), and for music what comes
  * next. A saved queue's remaining songs are known; a station picks each song
- * as the one before ends, so only the song it has already picked is.
+ * as the one before starts, so only the song it has already picked is.
  */
 export function registerAlexaRoomHistoryRoutes(api: Hono<ApiEnvironment>, dependencies: AlexaRoomHistoryDependencies) {
   const history = dependencies.history ?? createAlexaRoomHistory();
   const findTracks = dependencies.findTracks ?? musicTracks;
+  const nextPicks = dependencies.nextPicks ?? alexaNextPicks;
   const song = (track: StoredMusicTrack): UpcomingSong => ({
     videoId: track.videoId, title: track.title, artist: track.artist, art: track.thumbnail, durationMs: track.duration ? track.duration * 1000 : null,
   });
@@ -58,6 +62,9 @@ export function registerAlexaRoomHistoryRoutes(api: Hono<ApiEnvironment>, depend
     if (queue && !queue.seed && state.queue) ids = queue.videoIds.slice(state.queue.index + 1, state.queue.index + 1 + UPCOMING_LIMIT);
     const queuedNext = decodePlaybackToken(record?.nextToken);
     if (!ids.length && queuedNext && queuedNext.videoId !== state.videoId) ids = [queuedNext.videoId];
+    // Before Alexa queues it, the song the skill chose as this one started.
+    const chosen = !ids.length && record ? nextPicks.peek(userId, record.token) : null;
+    if (chosen && chosen.track.videoId !== state.videoId) ids = [chosen.track.videoId];
     const found = await findTracks(ids);
     const songs = ids.flatMap((id) => { const track = found.get(id); return track ? [song(track)] : []; });
     // Once a saved queue's songs run out, a station like its last one carries on.

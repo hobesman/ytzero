@@ -10,6 +10,7 @@ import { alexaAudioLink, ALEXA_AUDIO_LINK_TTL_MS, verifyAlexaAudioLink } from ".
 import { alexaConfig, alexaStartupStatus, type AlexaConfig } from "./alexaConfig";
 import { decodePlaybackToken, encodePlaybackToken, SERVED_HISTORY_LIMIT, SKIPPED_HISTORY_LIMIT } from "./alexaPlayback";
 import { createAlexaSignatureVerifier, validCertificateUrl } from "./alexaSignature";
+import { createAlexaNextPicks, type AlexaNextPicks } from "./alexaNextPicks";
 import { createAlexaSkill, type AlexaEnvelope } from "./alexaSkill";
 
 const fixture = (name: string) => readFileSync(join(import.meta.dir, "fixtures", name), "utf8");
@@ -133,7 +134,7 @@ const track = (n: number, extra: Partial<StoredMusicTrack> = {}): StoredMusicTra
   thumbnail: "https://i.ytimg.com/x.jpg", isTopic: true, songKey: `song-${n}`, ...extra,
 } as StoredMusicTrack);
 
-function skillHarness(albumTracks: StoredMusicTrack[] = []) {
+function skillHarness(albumTracks: StoredMusicTrack[] = [], nextPicks?: AlexaNextPicks) {
   const stationCalls: { seed: StationSeed; served: readonly string[]; skipped: readonly string[] }[] = [];
   const plays: MusicPlay[] = [];
   const prepared: string[] = [];
@@ -157,6 +158,7 @@ function skillHarness(albumTracks: StoredMusicTrack[] = []) {
     findTrack: async (videoId) => track(Number(videoId.slice(3)), { videoId }),
     saveTracks: async (tracks) => tracks as StoredMusicTrack[],
     findGenre: async (_userId, spoken) => spoken.includes("80s") ? { playlistId: "RDCLAK5uy_lMzHW51iFg1Kx0d_2EHpzbOgCrwtu8cgI", title: "The Hits: '80s", subtitle: "", thumbnail: "" } : null,
+    nextPicks,
   });
   return { skill, stationCalls, plays, prepared };
 }
@@ -202,6 +204,32 @@ describe("alexa skill", () => {
     expect(decodePlaybackToken(queued.audioItem.stream.token)).toMatchObject({ videoId: id(100), served: [id(1)], skipped: [] });
   });
 
+  test("chooses the next song as a song starts, fetches its audio then, and queues that song near the end", async () => {
+    const nextPicks = createAlexaNextPicks();
+    const { skill, stationCalls, prepared } = skillHarness([], nextPicks);
+    const token = directiveOf(await skill.handle(7, intent("PlaySongIntent", "song one"))).audioItem.stream.token;
+    await skill.handle(7, event("AudioPlayer.PlaybackStarted", token, 0, NOW));
+    await nextPicks.get(7, token);
+    expect(prepared).toEqual([id(1), id(100)]);
+    expect(nextPicks.peek(7, token)?.track.videoId).toBe(id(100));
+    expect(nextPicks.peek(8, token)).toBeNull();
+
+    // A resume starts the same stream again; the choice stands.
+    await skill.handle(7, event("AudioPlayer.PlaybackStarted", token, 30_000, NOW + 60_000));
+    const queued = directiveOf(await skill.handle(7, event("AudioPlayer.PlaybackNearlyFinished", token)));
+    expect(decodePlaybackToken(queued.audioItem.stream.token)).toMatchObject({ videoId: id(100), served: [id(1)] });
+    expect(stationCalls).toHaveLength(2);
+  });
+
+  test("with no choice made, near the end still chooses the next song", async () => {
+    const nextPicks = createAlexaNextPicks();
+    const harness = skillHarness([], nextPicks);
+    const token = directiveOf(await harness.skill.handle(7, intent("PlaySongIntent", "song one"))).audioItem.stream.token;
+    const queued = directiveOf(await harness.skill.handle(7, event("AudioPlayer.PlaybackNearlyFinished", token)));
+    expect(decodePlaybackToken(queued.audioItem.stream.token)?.videoId).toBe(id(100));
+    expect(nextPicks.get(7, token)).toBeUndefined();
+  });
+
   test("plays an album in order before turning it into a station", async () => {
     const { skill } = skillHarness([track(1), track(2)]);
     const first = directiveOf(await skill.handle(7, intent("PlayAlbumIntent", "record")));
@@ -227,7 +255,9 @@ describe("alexa skill", () => {
     await skill.handle(7, event("AudioPlayer.PlaybackStarted", token, 0, NOW));
     const next = directiveOf(await skill.handle(7, intent("AMAZON.NextIntent", undefined, { token })));
     expect(next.playBehavior).toBe("REPLACE_ALL");
-    expect(stationCalls.at(-1)?.skipped).toEqual([id(1)]);
+    // The song chosen as this one started plays, and this one counts as skipped.
+    expect(stationCalls).toHaveLength(2);
+    expect(decodePlaybackToken(next.audioItem.stream.token)).toMatchObject({ videoId: id(100), skipped: [id(1)] });
     await skill.handle(7, event("AudioPlayer.PlaybackStopped", token, 30_000, NOW + 30_000));
     expect(plays).toEqual([{ videoId: id(1), startedAt: new Date(NOW), listenedSeconds: 30, duration: 200, endReason: "skipped", stationSeed: `track:${id(1)}` }]);
   });

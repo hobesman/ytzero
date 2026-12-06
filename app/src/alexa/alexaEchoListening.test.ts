@@ -7,6 +7,7 @@ import { songKey } from "../music/musicSongKey";
 import type { MusicTrack } from "../music/youtubeMusicParsers";
 import { createEchoListening, createEchoListeningTracker, isEchoSong } from "./alexaEchoListening";
 import { acceptsSearchResult, createEchoMatcher, ECHO_SEARCH_SPACING_MS } from "./alexaEchoMatch";
+import { createAlexaRoomHistory } from "./alexaRoomHistory";
 import { createAlexaRoomStore } from "./alexaRooms";
 import { createAlexaRoomSettings } from "./alexaRoomSettings";
 import type { HomeAssistantState } from "./homeAssistant";
@@ -206,6 +207,7 @@ describe("echo listening watcher", () => {
     let requests = 0;
     const plays: MusicPlay[] = [];
     const echoPlays: MusicEchoPlay[] = [];
+    const roomHistory = createAlexaRoomHistory(db);
     const listening = createEchoListening({
       homeAssistant: { mediaPlayers: async () => { requests++; return states; } },
       userId: async () => 1,
@@ -213,6 +215,7 @@ describe("echo listening watcher", () => {
       matcher: createEchoMatcher({ db, search: async () => [], remember: async () => {} }),
       recordPlay: async (_userId, play) => { plays.push(play); },
       recordEchoPlay: async (_userId, play) => { echoPlays.push(play); },
+      roomHistory,
     });
 
     // No room has an entity yet: Home Assistant isn't asked.
@@ -232,6 +235,8 @@ describe("echo listening watcher", () => {
       startedAt: new Date(NOW + 4 * POLL), listenedSeconds: 45, duration: 200, endReason: "stopped",
     }]);
     expect(requests).toBe(8);
+    // The matched song is in the room's own list too, as a song to play again; the unmatched one isn't.
+    expect((await roomHistory.list(1, "Kitchen", "music")).map((item) => [item.itemId, item.title])).toEqual([["whatsupTop1", "What's Up?"]]);
 
     // A song one of our skills played in the room is the skill's to record.
     await rooms.setRoom(1, "music", "amzn1.ask.device.KITCHEN", "Kitchen", at);
