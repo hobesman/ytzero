@@ -375,7 +375,13 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
     }
   }
 
-  return { handle };
+  /** Chooses the song after a stream that has no choice yet, such as one playing across a restart. */
+  function chooseFor(userId: number, token: string): void {
+    const state = decodePlaybackToken(token);
+    if (state) chooseAhead(userId, token, state);
+  }
+
+  return { handle, chooseFor };
 }
 
 export type AlexaSkill = ReturnType<typeof createAlexaSkill>;

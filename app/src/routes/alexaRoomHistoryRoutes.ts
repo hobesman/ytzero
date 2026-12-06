@@ -22,6 +22,15 @@ export interface AlexaRoomHistoryDependencies {
   nextPicks?: AlexaNextPicks;
 }
 
+/** How long "up next" waits for a song to be chosen; past it, the list shows it once chosen. */
+const PICK_WAIT_MS = 5_000;
+
+const within = <T>(promise: Promise<T | null> | undefined, ms: number): Promise<T | null> => {
+  if (!promise) return Promise.resolve(null);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([promise, new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), ms); })]).finally(() => clearTimeout(timer));
+};
+
 /** How many songs of a queue "up next" lists. */
 const UPCOMING_LIMIT = 25;
 const SKILLS: readonly AlexaSkillKind[] = ["music", "video", "books", "movies"];
@@ -66,8 +75,8 @@ export function registerAlexaRoomHistoryRoutes(api: Hono<ApiEnvironment>, depend
     if (queue && !queue.seed && state.queue) ids = queue.videoIds.slice(state.queue.index + 1, state.queue.index + 1 + UPCOMING_LIMIT);
     const queuedNext = decodePlaybackToken(record?.nextToken);
     if (!ids.length && queuedNext && queuedNext.videoId !== state.videoId) ids = [queuedNext.videoId];
-    // Before Alexa queues it, the song the skill chose as this one started.
-    const chosen = !ids.length && record ? nextPicks.peek(userId, record.token) : null;
+    // Before Alexa queues it, the song the skill chose as this one started; one never chosen, such as across a restart, is chosen now.
+    const chosen = !ids.length && record ? nextPicks.peek(userId, record.token) ?? await within(nextPicks.ensure(userId, record.token), PICK_WAIT_MS) : null;
     if (chosen && chosen.track.videoId !== state.videoId) ids = [chosen.track.videoId];
     const found = await findTracks(ids);
     const songs = ids.flatMap((id) => { const track = found.get(id); return track ? [song(track)] : []; });

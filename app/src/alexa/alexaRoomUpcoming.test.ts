@@ -42,6 +42,16 @@ describe("room up next", () => {
     expect(await upcoming()).toMatchObject({ playing: false, songs: [] });
   });
 
+  test("a song that never got a choice, such as one playing across a restart, gets one when up next is asked", async () => {
+    const token = encodePlaybackToken({ seed: { kind: "track", videoId: id(1) }, videoId: id(1), served: [], skipped: [], failures: 0 });
+    const { nextPicks, upcoming } = upcomingApi({ token });
+    const asked: number[] = [];
+    nextPicks.setChooser((userId, chosenFor) => { asked.push(userId); nextPicks.set(userId, chosenFor, Promise.resolve({ track: track(4) })); });
+    expect((await upcoming()).songs.map((song) => song.videoId)).toEqual([id(4)]);
+    expect((await upcoming()).songs.map((song) => song.videoId)).toEqual([id(4)]);
+    expect(asked).toEqual([7]);
+  });
+
   test("once Alexa has queued a song, that one is shown", async () => {
     const state = { seed: { kind: "track" as const, videoId: id(1) }, served: [] as string[], skipped: [] as string[], failures: 0 };
     const token = encodePlaybackToken({ ...state, videoId: id(1) });

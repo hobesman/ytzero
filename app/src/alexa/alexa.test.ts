@@ -221,6 +221,15 @@ describe("alexa skill", () => {
     expect(stationCalls).toHaveLength(2);
   });
 
+  test("a stream that never got a choice, such as one playing across a restart, can be given one", async () => {
+    const nextPicks = createAlexaNextPicks();
+    const { skill, prepared } = skillHarness([], nextPicks);
+    const token = directiveOf(await skill.handle(7, intent("PlaySongIntent", "song one"))).audioItem.stream.token;
+    skill.chooseFor(7, token);
+    expect((await nextPicks.get(7, token))?.track.videoId).toBe(id(100));
+    expect(prepared).toEqual([id(1), id(100)]);
+  });
+
   test("with no choice made, near the end still chooses the next song", async () => {
     const nextPicks = createAlexaNextPicks();
     const harness = skillHarness([], nextPicks);

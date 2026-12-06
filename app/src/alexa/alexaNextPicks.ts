@@ -21,6 +21,13 @@ export interface AlexaNextPicks {
   peek: (userId: number, token: string) => AlexaNextPick | null;
   set: (userId: number, token: string, pick: Promise<AlexaNextPick | null>) => void;
   delete: (userId: number, token: string) => void;
+  /**
+   * The choice for a stream, made now if it never was: after a restart, a
+   * song already playing has none until Alexa asks for the next one.
+   */
+  ensure: (userId: number, token: string) => Promise<AlexaNextPick | null> | undefined;
+  /** How `ensure` makes a choice: the music skill's own. */
+  setChooser: (choose: (userId: number, token: string) => void) => void;
 }
 
 /** Streams whose choice is kept: a few rooms' worth, with room to spare. */
@@ -29,8 +36,14 @@ const PICK_LIMIT = 64;
 export function createAlexaNextPicks(): AlexaNextPicks {
   const picks = new Map<string, { promise: Promise<AlexaNextPick | null>; value: AlexaNextPick | null }>();
   const key = (userId: number, token: string) => `${userId}:${token}`;
+  let chooser: ((userId: number, token: string) => void) | null = null;
   return {
     get: (userId, token) => picks.get(key(userId, token))?.promise,
+    ensure: (userId, token) => {
+      if (!picks.has(key(userId, token))) chooser?.(userId, token);
+      return picks.get(key(userId, token))?.promise;
+    },
+    setChooser: (choose) => { chooser = choose; },
     peek: (userId, token) => picks.get(key(userId, token))?.value ?? null,
     set: (userId, token, promise) => {
       const id = key(userId, token);
