@@ -78,8 +78,18 @@
 .room-timer-row__arrow { color: var(--text-3); padding-inline: 6px; }
 .room-timer-row__left { color: var(--room-timer-colour); font-weight: 650; }
 .room-timer-row__note { color: var(--room-timer-colour); font-size: 14px; letter-spacing: .04em; text-transform: uppercase; }
-/* A countdown's bar moves once a second, so it steps in time with it rather than easing. */
-.room-timer-row__bar .ui-progress__fill { background: var(--room-timer-colour); transition: width 1s linear; }
+/*
+ * The bar is pinned to its right end, so the colour gives ground from the left
+ * as the time goes. Left-anchored it holds still at the left and retreats from
+ * the right, which reads as a bar being drawn backwards; this way the lit part
+ * is what is left and the end of the bar is the moment it goes off, which is
+ * where the eye already is. The dial drains the same amount at the same time.
+ *
+ * A countdown's bar moves once a second, so it steps in time with it rather
+ * than easing.
+ */
+.room-timer-row__bar { display: flex; justify-content: flex-end; }
+.room-timer-row__bar .ui-progress__fill { background: var(--room-timer-colour); flex: 0 0 auto; transition: width 1s linear; }
 .room-timer-row--ended .room-timer-row__name, .room-timer-row--ended .room-timer-row__total { color: var(--text-3); }
 .room-timer-row--ended .room-timer-row__left { font-size: 16px; }
 
