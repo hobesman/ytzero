@@ -48,6 +48,17 @@ describe("which source to show", () => {
     expect(roomSource("home-assistant")).toEqual({ kind: "home-assistant", source: null });
   });
 
+  test("names the service behind the Echo's own input from where its cover comes from", () => {
+    const amazon = "https://m.media-amazon.com/images/I/719Qh5K9UrL._UL600_.jpg";
+    expect(roomSource("home-assistant", "Local Speaker", { art: amazon, artist: "ATEEZ" })).toEqual({ kind: "home-assistant", source: "Amazon Music" });
+    expect(roomSource("home-assistant", "Local Speaker", { art: amazon, artist: "By Brandon Sanderson" })).toEqual({ kind: "home-assistant", source: "Audible" });
+    expect(roomSource("home-assistant", "Local Speaker", { art: "https://i.scdn.co/image/ab67616d" })).toEqual({ kind: "home-assistant", source: "Spotify" });
+    expect(roomSource("home-assistant", "Local Speaker", { art: "https://is1-ssl.mzstatic.com/image/x.jpg" })).toEqual({ kind: "home-assistant", source: "Apple Music" });
+    expect(roomSource("home-assistant", "Local Speaker", { art: "https://cdn.example.com/x.jpg" })).toEqual({ kind: "home-assistant", source: null });
+    // A named input, such as a phone over Bluetooth, is shown as it is.
+    expect(roomSource("home-assistant", "Nick's S23 Ultra 3", { art: amazon })).toEqual({ kind: "home-assistant", source: "Nick's S23 Ultra 3" });
+  });
+
   test("shows a play that hasn't started as starting, ahead of what played before", () => {
     expect(roomDisplay(kitchen({ pending }))).toEqual({ kind: "starting", item: pending });
     expect(roomDisplay(kitchen()).kind).toBe("playing");

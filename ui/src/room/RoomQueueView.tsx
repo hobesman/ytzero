@@ -5,6 +5,7 @@ import { EmptyState, MenuLoading, SectionHeader } from "../components/ui";
 import type { MusicTrack } from "../music/musicApi";
 import { MusicNote, MusicTrackList, useMusicData } from "../music/MusicParts";
 import { roomApi, type AlexaSkill, type RoomCurrent, type RoomHistoryItem } from "./roomApi";
+import { roomSource } from "./roomState";
 
 /** A song in a room list as the music page's track rows show it. */
 function asTrack(song: { videoId: string; title: string; artist: string; art: string; durationMs: number | null }): MusicTrack {
@@ -51,8 +52,10 @@ export function RoomMusicQueue({ roomName, playingId, current, onPlaySongs }: {
   // What the Echo plays now wins over a song of ours it left behind, which may still read as playing.
   const elsewhere = current?.origin === "home-assistant" && current.state === "playing";
   const ours = Boolean(upcoming.data?.playing) && !elsewhere;
+  const service = elsewhere && current ? roomSource(current.origin, current.source, current) : null;
+  const named = service?.kind === "home-assistant" ? service.source : null;
   const idle = elsewhere
-    ? current?.source ? t("roomUpNextElsewhere", { room: roomName, source: current.source }) : t("roomUpNextElsewhereUnnamed", { room: roomName })
+    ? named ? t("roomUpNextElsewhere", { room: roomName, source: named }) : t("roomUpNextElsewhereUnnamed", { room: roomName })
     : t("roomUpNextIdle", { room: roomName });
   return <>
     <section className="music-shelf">
