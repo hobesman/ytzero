@@ -1,15 +1,17 @@
 import { useI18n } from "../i18n";
 import { parseAppTimestamp } from "../dateTime";
-import type { RoomCurrent } from "./roomApi";
+import type { RoomCurrent, RoomTimer } from "./roomApi";
+import { RoomIdleTimers } from "./RoomTimers";
 import { deviceTimeZone } from "./roomState";
 import { useNow } from "./useRoomState";
 
 /**
  * The dim screen shown when nothing plays: a clock in the tablet's own time
- * zone and what played last. It drifts a few pixels each minute so nothing
- * stays lit in one place all day. A touch anywhere wakes the page, and only wakes it (see useWakeTap.ts).
+ * zone, any timers counting down, and what played last. It drifts a few pixels
+ * each minute so nothing stays lit in one place all day. A touch anywhere wakes
+ * the page, and only wakes it (see useWakeTap.ts).
  */
-export function RoomIdle({ roomName, last, lastAt }: { roomName: string; last: RoomCurrent | null; lastAt: string | null }) {
+export function RoomIdle({ roomName, last, lastAt, timers }: { roomName: string; last: RoomCurrent | null; lastAt: string | null; timers: RoomTimer[] }) {
   const { t, locale } = useI18n();
   const now = useNow(15_000);
   const timeZone = deviceTimeZone();
@@ -23,6 +25,7 @@ export function RoomIdle({ roomName, last, lastAt }: { roomName: string; last: R
       <div className="room-idle__room">{roomName}</div>
       <div className="room-idle__clock">{clock}</div>
       <div className="room-idle__date">{date}</div>
+      <RoomIdleTimers timers={timers} roomName={roomName} />
       {last?.title ? <div className="room-idle__last">
         <span className="room-idle__last-label">{at ? t("roomLastPlayedAt", { time: at }) : t("roomLastPlayed")}</span>
         <span className="room-idle__last-title">{[last.title, last.artist].filter(Boolean).join(" · ")}</span>

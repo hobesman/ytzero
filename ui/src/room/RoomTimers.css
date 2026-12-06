@@ -1,0 +1,92 @@
+/*
+ * The room's timers: a countdown pill in the tablet's top bar, the list it
+ * opens, and the same timers on the idle clock screen, which is dim greys on
+ * black rather than the page's theme.
+ *
+ * State is a colour: green counting, red in the last minute, amber held, grey
+ * gone off. Green and amber are this feature's own — the palette has no
+ * "going well" or "held" colour — while red is the palette's --live, which
+ * already means "look at this now". Colour is never the only signal: the time
+ * column says "Paused" or "Ended 1:07 PM" beside it.
+ */
+.room-timer-pill--running, .room-timer-row--running { --room-timer-colour: #3fb950; }
+.room-timer-pill--soon, .room-timer-row--soon { --room-timer-colour: var(--live); }
+.room-timer-pill--paused, .room-timer-row--paused { --room-timer-colour: #e3b341; }
+.room-timer-pill--ended, .room-timer-row--ended { --room-timer-colour: var(--text-3); }
+
+.room-timers__anchor { display: inline-flex; }
+
+.room-timer-pill {
+  align-items: center; background: var(--surface-2); border: 0; border-radius: 999px; color: var(--text); cursor: pointer;
+  display: inline-flex; font: inherit; font-size: 22px; font-weight: 650; gap: 10px; min-height: 48px; padding: 4px 16px 4px 8px;
+  touch-action: manipulation; white-space: nowrap;
+}
+.room-timer-pill:active { background: var(--surface-3); }
+.room-timer-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.room-timer-pill__time { color: var(--room-timer-colour); font-variant-numeric: tabular-nums; }
+.room-timer-pill__where { color: var(--text-2); font-size: 18px; font-weight: 600; max-width: 10ch; overflow: hidden; text-overflow: ellipsis; }
+.room-timer-pill__more { color: var(--text-2); font-size: 17px; font-weight: 600; }
+.room-timer-pill--ended .room-timer-pill__time { font-size: 19px; }
+
+/* The dial: the ring is the timer's progress, the icon sits in its middle. */
+.room-timer-pill__dial { display: grid; flex: 0 0 auto; height: 40px; place-items: center; width: 40px; }
+.room-timer-pill__dial > * { grid-area: 1 / 1; }
+.room-timer-pill__icon { color: var(--text-2); height: 18px; width: 18px; }
+.room-timer-ring { height: 40px; transform: rotate(-90deg); width: 40px; }
+.room-timer-ring__track { fill: none; stroke: var(--surface-3); stroke-width: 3; }
+.room-timer-ring__run { fill: none; stroke: var(--room-timer-colour); stroke-linecap: round; stroke-width: 3; transition: stroke-dashoffset 1s linear; }
+
+/*
+ * The last minute is the one state the bar should shout: it fills, so it reads
+ * from across the room rather than asking you to notice a hue on a ring.
+ */
+.room-timer-pill--soon { animation: room-timer-pulse 1.6s ease-in-out infinite; background: var(--live); color: #fff; }
+.room-timer-pill--soon .room-timer-pill__time,
+.room-timer-pill--soon .room-timer-pill__icon,
+.room-timer-pill--soon .room-timer-pill__where,
+.room-timer-pill--soon .room-timer-pill__more { color: inherit; }
+.room-timer-pill--soon .room-timer-ring__track { stroke: rgb(255 255 255 / .35); }
+.room-timer-pill--soon .room-timer-ring__run { stroke: #fff; }
+@keyframes room-timer-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .62; } }
+
+/* The list */
+.room-timers { min-width: 300px; }
+.room-timers__heading {
+  color: var(--text-2); font-size: 14px; font-weight: 700; letter-spacing: .06em; margin: 14px 0 6px; text-transform: uppercase;
+}
+.room-timers__heading:first-child { margin-top: 0; }
+.room-timers__list { display: flex; flex-direction: column; gap: 12px; list-style: none; margin: 0; padding: 0; }
+
+.room-timer-row { display: flex; flex-direction: column; gap: 6px; }
+.room-timer-row__line { align-items: baseline; display: flex; gap: 10px; }
+.room-timer-row__name { flex: 0 1 auto; font-size: 18px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-timer-row__where { color: var(--text-3); flex: 0 0 auto; font-size: 15px; }
+.room-timer-row__times { color: var(--text-2); flex: 1 0 auto; font-size: 18px; font-variant-numeric: tabular-nums; text-align: end; }
+.room-timer-row__total { color: var(--text-3); }
+.room-timer-row__arrow { color: var(--text-3); padding-inline: 6px; }
+.room-timer-row__left { color: var(--room-timer-colour); font-weight: 650; }
+.room-timer-row__note { color: var(--room-timer-colour); font-size: 14px; letter-spacing: .04em; text-transform: uppercase; }
+/* A countdown's bar moves once a second, so it steps in time with it rather than easing. */
+.room-timer-row__bar .ui-progress__fill { background: var(--room-timer-colour); transition: width 1s linear; }
+.room-timer-row--ended .room-timer-row__name, .room-timer-row--ended .room-timer-row__total { color: var(--text-3); }
+.room-timer-row--ended .room-timer-row__left { font-size: 16px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .room-timer-pill--soon { animation: none; }
+  .room-timer-ring__run, .room-timer-row__bar .ui-progress__fill { transition: none; }
+}
+
+/*
+ * On the idle screen: under the date, in the same dim greys, and part of the
+ * block that drifts each minute so nothing stays lit in one place. The state
+ * colours are muted here — a clock face at night should not blaze.
+ */
+.room-idle__timers {
+  display: flex; flex-direction: column; gap: 10px; list-style: none; margin: 32px 0 0; padding: 0; width: min(560px, 80vw);
+}
+.room-idle__timer { align-items: baseline; display: flex; gap: 20px; justify-content: space-between; }
+.room-idle__timer-name { display: flex; font-size: clamp(20px, 2.2vw, 28px); gap: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-idle__timer-where { opacity: .6; }
+.room-idle__timer-time { color: #b5b5b5; font-size: clamp(22px, 2.4vw, 30px); font-variant-numeric: tabular-nums; }
+.room-idle__timer--soon .room-idle__timer-time { color: #c4554d; }
+.room-idle__timer--paused .room-idle__timer-time { color: #a8893f; font-variant-numeric: normal; }

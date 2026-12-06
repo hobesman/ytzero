@@ -109,8 +109,18 @@ export function createHomeAssistantClient(config: HomeAssistantConfig, fetcher: 
      * the device registry, which the REST API reaches only through a template.
      */
     async speakerGroups(): Promise<string[]> {
-      const groups = await call<unknown>("POST", "/api/template", { template: SPEAKER_GROUPS_TEMPLATE });
+      const groups = await this.template<unknown>(SPEAKER_GROUPS_TEMPLATE);
       return Array.isArray(groups) ? groups.filter(isMediaPlayerEntity) : [];
+    },
+
+    /**
+     * Renders a template. The REST API answers for one entity at a time and
+     * knows nothing of the device registry, so a template is how a caller asks
+     * one question of many entities at once; end it with `| tojson` to read the
+     * answer back as JSON.
+     */
+    async template<T>(template: string): Promise<T> {
+      return call<T>("POST", "/api/template", { template });
     },
 
     async service(service: MediaPlayerService, entityId: string, data: Record<string, unknown> = {}): Promise<void> {

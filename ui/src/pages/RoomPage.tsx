@@ -11,6 +11,8 @@ import { RoomPlexTab } from "../room/RoomPlexTab";
 import { RoomMusicTab } from "../room/RoomMusicTab";
 import { RoomNowPlaying, skillName, type SkillNames } from "../room/RoomNowPlaying";
 import { RoomSetup } from "../room/RoomSetup";
+import { RoomTimers } from "../room/RoomTimers";
+import { useRoomTimers } from "../room/useRoomTimers";
 import { RoomVideoTab } from "../room/RoomVideoTab";
 import { useOpenPlaying } from "../room/useOpenPlaying";
 import { useWakeTap } from "../room/useWakeTap";
@@ -65,6 +67,8 @@ export default function RoomPage() {
   const [idleState, setIdleState] = useState(false);
   const { snapshot, offline, forbidden, controls, command, reload } = useRooms(idleState);
   const names = useSkillNames();
+  // The house's Alexa timers: the idle screen shows them too, so this keeps running while the tablet sleeps.
+  const timers = useRoomTimers();
   useScreenWakeLock();
   useSessionRenewal();
 
@@ -113,7 +117,7 @@ export default function RoomPage() {
   if (forbidden) return <div className="room-page"><EmptyState icon={<Home />} title={t("roomNotAllowed")} /></div>;
 
   return <div className={`room-page${idle ? " room-page--idle" : ""}`} onPointerDown={touch} onKeyDown={touch} {...wakeTap}>
-    {idle ? <RoomIdle roomName={roomName} last={display.kind === "idle" ? display.last : null} lastAt={lastPlayedAt(room)} /> : <>
+    {idle ? <RoomIdle roomName={roomName} last={display.kind === "idle" ? display.last : null} lastAt={lastPlayedAt(room)} timers={timers} /> : <>
       <header className="room-page__bar">
         <button type="button" className="room-page__room" {...setupPress} aria-label={t("roomSetupOpen", { room: roomName })}>
           <Home aria-hidden="true" />
@@ -124,6 +128,7 @@ export default function RoomPage() {
         {offline ? <Badge variant="danger">{t("roomOffline")}</Badge> : null}
         {roomOptions.length > 1 ? <SelectMenu size="lg" label={t("roomSwitcher")} value={room?.room ?? roomName} options={roomOptions} floating
           onChange={(next) => setViewing(next.toLowerCase() === homeRoom.toLowerCase() ? null : next)} /> : null}
+        <RoomTimers timers={timers} roomName={roomName} />
         <span className="room-page__clock">{clock}</span>
         <IconButton size="lg" variant="ghost" label={t("roomSetupTitle")} icon={<Settings2 />} className="room-page__setup" onClick={() => setSetupOpen(true)} />
       </header>

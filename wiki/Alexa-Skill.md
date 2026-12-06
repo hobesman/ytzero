@@ -613,6 +613,24 @@ pairing is for the TV app only: a browser page can't use its token.
 
 **Times** show in the tablet's own time zone, so set it in Android's settings.
 
+**Alexa timers.** When Home Assistant is configured, the top bar shows what
+the house's Alexa timers are doing: the soonest counting down, this room's
+first, with the rest a tap away. Any timer anywhere puts it there, and one in
+another room is named, so "Kitchen 4:12" never leaves you guessing. The
+countdown is green, red in its last minute, amber while paused, and grey once
+it has gone off, with the time it ended; each state says so in words as well,
+so the colour is never the only signal. The idle clock screen shows the next
+three still counting. A timer that has gone off stays in the list for half an
+hour and keeps the pill for five minutes, but only while nothing is counting.
+
+This reads Amazon's timers through Alexa Media Player's
+`sensor.<echo>_next_timer` entities, matched to rooms by the Echo each belongs
+to, so a room needs its Echo linked (above) for its timers to be its own; a
+timer on an Echo no room claims is listed under its device's name instead.
+Amazon has no API for setting or cancelling a timer from outside, so the page
+only shows them: say "Alexa, cancel the banana timer" as before. It needs no
+setting of its own and does nothing when Home Assistant isn't configured.
+
 **Remote control from a phone.** Any adult profile can open the room page
 (`/room/<Room>`) on its own phone, signed in as itself, and control the Echos
 from there: no signing out and no private window. The page's requests ask the
