@@ -206,7 +206,7 @@ describe("prepared music audio", () => {
     let clock = 0;
     const audio = createMusicAudio({ ...source, now: () => clock });
     await audio.prepare(1, "songAAAAAA1");
-    clock = 4 * 60_000;
+    clock = 16 * 60_000;
     await audio.audio(1, "songAAAAAA1", "bytes=0-");
     expect(source.calls).toHaveLength(2);
   });
