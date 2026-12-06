@@ -210,6 +210,42 @@ describe("audio streaming integration", () => {
     expect(fetchesByUrl.get(2)).toBe(3);
   });
 
+  test("keeps waiting on an address until yt-dlp's available_at rather than looking it up again", async () => {
+    let spawns = 0;
+    let fetches = 0;
+    // yt-dlp says the address goes live in 10 s, longer than the usual retries cover.
+    const availableAt = Math.floor(Date.now() / 1000) + 10;
+    const audio = factory({
+      spawn: (() => {
+        spawns++;
+        return fakeProcess(`https://r1.googlevideo.com/version-${spawns}?expire=${futureExpiry}\nm4a\n{"User-Agent":"yt-dlp-agent"}\n${availableAt}\n`);
+      }) as unknown as typeof Bun.spawn,
+      fetchImpl: (async (_input: RequestInfo | URL) => {
+        fetches++;
+        // Refused until well past the usual five retries.
+        return fetches >= 9 ? rangeResponse([7], 0, 1) : new Response(null, { status: 403 });
+      }) as typeof fetch,
+    });
+
+    const response = await audio.getAudioResponse(1, "video", "bytes=0-0");
+    expect(response?.status).toBe(206);
+    expect(spawns).toBe(1);
+    expect(fetches).toBe(9);
+  });
+
+  test("a yt-dlp that prints no available_at keeps the usual retries", async () => {
+    let spawns = 0;
+    const audio = factory({
+      spawn: (() => {
+        spawns++;
+        return fakeProcess(`https://r1.googlevideo.com/version-${spawns}?expire=${futureExpiry}\nm4a\n{"User-Agent":"yt-dlp-agent"}\nNA\n`);
+      }) as unknown as typeof Bun.spawn,
+      fetchImpl: (async (input) => String(input).includes("version-1") ? new Response(null, { status: 403 }) : rangeResponse([7], 0, 1)) as typeof fetch,
+    });
+    expect((await audio.getAudioResponse(1, "video", "bytes=0-0"))?.status).toBe(206);
+    expect(spawns).toBe(2);
+  });
+
   test("follows a bounded, revalidated googlevideo redirect and preserves Range", async () => {
     const requests: Array<{ url: string; range: string }> = [];
     const audio = factory({
