@@ -208,6 +208,23 @@ export async function applyNowPlayingChange(
   return { current: record, pending };
 }
 
+/** How far past its end a stream may still be "playing" (a stall, a slow next stream) before its stop is taken as missed. */
+export const NOW_PLAYING_OVERRUN_MS = 2 * 60 * 1000;
+
+/**
+ * The record as it stands at `now`. Alexa doesn't always report a stream's
+ * end: after a PlaybackFailed and a retry, or when Amazon Music takes the Echo
+ * over, a record can stay "playing" for good, and a room's screen would show
+ * that song frozen and never look at what the Echo really plays. So a record
+ * still "playing" well past its end counts as finished when its song did.
+ */
+export function nowPlayingAsOf<T extends NowPlaying>(record: T, now: number): T {
+  if (record.state !== "playing" || !record.durationMs || !record.startedAt) return record;
+  const started = Date.parse(record.startedAt);
+  if (!Number.isFinite(started) || now - started <= record.durationMs + NOW_PLAYING_OVERRUN_MS) return record;
+  return { ...record, state: "finished", offsetMs: record.durationMs, startedAt: null, updatedAt: new Date(started + record.durationMs).toISOString() };
+}
+
 /** Where playback has got to at `now`: the reported position, plus the time since, while playing. */
 export function nowPlayingPosition(record: Pick<NowPlaying, "state" | "offsetMs" | "startedAt" | "durationMs">, now: number): number {
   const started = record.state === "playing" && record.startedAt ? Date.parse(record.startedAt) : NaN;

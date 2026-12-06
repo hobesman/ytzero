@@ -1,6 +1,6 @@
 import type { Context, Hono } from "hono";
 import type { AlexaSkillKind, NowPlaying } from "../alexa/alexaNowPlaying";
-import { nowPlayingPosition } from "../alexa/alexaNowPlaying";
+import { nowPlayingAsOf, nowPlayingPosition } from "../alexa/alexaNowPlaying";
 import { alexaAudioPlans, type AlexaAudioPlans, type AudioPlan } from "../alexa/alexaAudioPlan";
 import { livePosition } from "../alexa/alexaAudioTimeline";
 import { createAlexaRoomStore, normalizeRoomName, type AlexaDevice, type AlexaRoomStore } from "../alexa/alexaRooms";
@@ -117,6 +117,10 @@ function roomCurrent(
   return fromOurs;
 }
 
+/** Each device's record as it stands at `now`: one Alexa never reported ending counts as finished once well past its end. */
+const devicesAsOf = (devices: AlexaDevice[], now: number): AlexaDevice[] =>
+  devices.map((device) => device.nowPlaying ? { ...device, nowPlaying: nowPlayingAsOf(device.nowPlaying, now) } : device);
+
 /** What a room is playing: whatever is playing now, else whichever device changed last. */
 function roomNowPlaying(devices: AlexaDevice[]): AlexaDevice | null {
   const withRecord = devices.filter((device) => device.nowPlaying);
@@ -149,7 +153,7 @@ export function registerAlexaRoomRoutes(api: Hono<ApiEnvironment>, dependencies:
   api.get("/alexa/rooms", async (context) => {
     const userId = currentUserId(context);
     const at = now();
-    const devices = await rooms.devices(userId);
+    const devices = devicesAsOf(await rooms.devices(userId), at);
     const byRoom = new Map<string, AlexaDevice[]>();
     for (const device of devices) {
       if (!device.room) continue;
@@ -185,7 +189,7 @@ export function registerAlexaRoomRoutes(api: Hono<ApiEnvironment>, dependencies:
 
   api.get("/alexa/devices", async (context) => {
     const at = now();
-    const devices = await rooms.devices(currentUserId(context));
+    const devices = devicesAsOf(await rooms.devices(currentUserId(context)), at);
     return context.json({ serverTime: new Date(at).toISOString(), devices: devices.map((device) => publicDevice(device, at)) });
   });
 
