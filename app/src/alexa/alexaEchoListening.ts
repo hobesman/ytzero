@@ -4,6 +4,7 @@ import { recordMusicPlay, type MusicPlay, type MusicPlayEndReason } from "../mus
 import { songKey } from "../music/musicSongKey";
 import { alexaConfig, resolveAlexaProfile } from "./alexaConfig";
 import type { EchoMatcher } from "./alexaEchoMatch";
+import { createAlexaRoomHistory, type AlexaRoomHistory } from "./alexaRoomHistory";
 import { sharedEchoMatcher } from "./alexaEchoShared";
 import { createAlexaRoomStore, type AlexaRoomStore } from "./alexaRooms";
 import { createAlexaRoomSettings, type AlexaRoomSettings } from "./alexaRoomSettings";
@@ -171,6 +172,8 @@ export interface EchoListeningDependencies {
   matcher: EchoMatcher;
   recordPlay: (userId: number, play: MusicPlay) => Promise<void>;
   recordEchoPlay: (userId: number, play: MusicEchoPlay) => Promise<void>;
+  /** The room's own "recently played here" on the tablet; a matched song goes there too, so tapping it plays it. */
+  roomHistory?: Pick<AlexaRoomHistory, "record">;
 }
 
 /** One pass over every room with a Home Assistant entity: a single GET /api/states. */
@@ -192,6 +195,7 @@ export function createEchoListening(dependencies: EchoListeningDependencies) {
     const duration = Math.round(heard.durationMs / 1000);
     if (match.videoId !== null) {
       await dependencies.recordPlay(userId, { videoId: match.videoId, startedAt: heard.startedAt, listenedSeconds: heard.listenedSeconds, duration, endReason: heard.endReason, stationSeed: null });
+      await dependencies.roomHistory?.record(userId, room, { skill: "music", itemId: match.videoId, title: heard.title, artist: heard.artist, art: heard.art ?? "" }, Date.now());
       log.info("alexa.echo_play_matched", { ...fields, videoId: match.videoId, via: match.via });
       return;
     }
@@ -261,6 +265,7 @@ export function startAlexaEchoListening(): void {
     matcher: sharedEchoMatcher(),
     recordPlay: recordMusicPlay,
     recordEchoPlay: (userId, play) => recordMusicEchoPlay(userId, play),
+    roomHistory: createAlexaRoomHistory(),
   });
   let running = false;
   const timer = setInterval(() => {
