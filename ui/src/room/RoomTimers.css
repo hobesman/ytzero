@@ -3,14 +3,16 @@
  * opens, and the same timers on the idle clock screen, which is dim greys on
  * black rather than the page's theme.
  *
- * State is a colour: green counting, red in the last minute, amber held, grey
- * gone off. Green and amber are this feature's own — the palette has no
- * "going well" or "held" colour — while red is the palette's --live, which
- * already means "look at this now". Colour is never the only signal: the time
- * column says "Paused" or "Ended 1:07 PM" beside it.
+ * State is a colour: green counting, red in the last minute and while the Echo
+ * is sounding, amber held, grey gone off. Green and amber are this feature's
+ * own — the palette has no "going well" or "held" colour — while red is the
+ * palette's --live, which already means "look at this now". Colour is never
+ * the only signal: the time column says "Ringing", "Paused" or "Ended 1:07 PM"
+ * beside it.
  */
 .room-timer-pill--running, .room-timer-row--running { --room-timer-colour: #3fb950; }
-.room-timer-pill--soon, .room-timer-row--soon { --room-timer-colour: var(--live); }
+.room-timer-pill--soon, .room-timer-row--soon,
+.room-timer-pill--ringing, .room-timer-row--ringing { --room-timer-colour: var(--live); }
 .room-timer-pill--paused, .room-timer-row--paused { --room-timer-colour: #e3b341; }
 .room-timer-pill--ended, .room-timer-row--ended { --room-timer-colour: var(--text-3); }
 
@@ -37,16 +39,26 @@
 .room-timer-ring__run { fill: none; stroke: var(--room-timer-colour); stroke-linecap: round; stroke-width: 3; transition: stroke-dashoffset 1s linear; }
 
 /*
- * The last minute is the one state the bar should shout: it fills, so it reads
- * from across the room rather than asking you to notice a hue on a ring.
+ * The last minute, and the Echo actually sounding, are the states the bar
+ * should shout: it fills, so it reads from across the room rather than asking
+ * you to notice a hue on a ring. Ringing pulses faster, because it is the one
+ * thing on this screen that is happening right now.
  */
-.room-timer-pill--soon { animation: room-timer-pulse 1.6s ease-in-out infinite; background: var(--live); color: #fff; }
+.room-timer-pill--soon, .room-timer-pill--ringing { background: var(--live); color: #fff; }
+.room-timer-pill--soon { animation: room-timer-pulse 1.6s ease-in-out infinite; }
+.room-timer-pill--ringing { animation: room-timer-pulse .9s ease-in-out infinite; }
 .room-timer-pill--soon .room-timer-pill__time,
 .room-timer-pill--soon .room-timer-pill__icon,
 .room-timer-pill--soon .room-timer-pill__where,
-.room-timer-pill--soon .room-timer-pill__more { color: inherit; }
-.room-timer-pill--soon .room-timer-ring__track { stroke: rgb(255 255 255 / .35); }
-.room-timer-pill--soon .room-timer-ring__run { stroke: #fff; }
+.room-timer-pill--soon .room-timer-pill__more,
+.room-timer-pill--ringing .room-timer-pill__time,
+.room-timer-pill--ringing .room-timer-pill__icon,
+.room-timer-pill--ringing .room-timer-pill__where,
+.room-timer-pill--ringing .room-timer-pill__more { color: inherit; }
+.room-timer-pill--soon .room-timer-ring__track,
+.room-timer-pill--ringing .room-timer-ring__track { stroke: rgb(255 255 255 / .35); }
+.room-timer-pill--soon .room-timer-ring__run,
+.room-timer-pill--ringing .room-timer-ring__run { stroke: #fff; }
 @keyframes room-timer-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .62; } }
 
 /* The list */
@@ -71,8 +83,10 @@
 .room-timer-row--ended .room-timer-row__name, .room-timer-row--ended .room-timer-row__total { color: var(--text-3); }
 .room-timer-row--ended .room-timer-row__left { font-size: 16px; }
 
+.room-timer-row--ringing .room-timer-row__left { text-transform: uppercase; }
+
 @media (prefers-reduced-motion: reduce) {
-  .room-timer-pill--soon { animation: none; }
+  .room-timer-pill--soon, .room-timer-pill--ringing { animation: none; }
   .room-timer-ring__run, .room-timer-row__bar .ui-progress__fill { transition: none; }
 }
 
@@ -90,3 +104,6 @@
 .room-idle__timer-time { color: #b5b5b5; font-size: clamp(22px, 2.4vw, 30px); font-variant-numeric: tabular-nums; }
 .room-idle__timer--soon .room-idle__timer-time { color: #c4554d; }
 .room-idle__timer--paused .room-idle__timer-time { color: #a8893f; font-variant-numeric: normal; }
+/* Sounding in the room: brighter than the rest of the dim screen, but still not a lamp. */
+.room-idle__timer--ringing .room-idle__timer-name { color: #d8d8d8; }
+.room-idle__timer--ringing .room-idle__timer-time { color: #e8675c; font-variant-numeric: normal; letter-spacing: .04em; text-transform: uppercase; }

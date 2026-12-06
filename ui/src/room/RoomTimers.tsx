@@ -3,9 +3,9 @@
  * opens the whole house's list, and the same timers writ large on the idle
  * screen.
  *
- * Colour carries the state — green counting, red in the last minute, amber
- * held, grey gone off — and so does the text beside it, so the state reads
- * without relying on telling two hues apart.
+ * Colour carries the state — green counting, red in the last minute and while
+ * the Echo is sounding, amber held, grey gone off — and so does the text
+ * beside it, so the state reads without relying on telling two hues apart.
  *
  * Nothing here can start or stop a timer. Amazon's notifications are readable
  * through Home Assistant but not writable, and a screen that could only cancel
@@ -48,13 +48,18 @@ function TimerRing({ progress }: { progress: number | null }) {
   </svg>;
 }
 
-/** What the time column says: a countdown, or the clock time it went off. */
+/**
+ * What the time column says: a countdown, that the Echo is sounding, or the
+ * clock time it went off. A ringing timer shows no number — zero tells you
+ * nothing you cannot hear, and the word is what you want.
+ */
 function useTimerTime() {
   const { t } = useI18n();
   const clock = useEndedClock();
   return (timer: RoomTimer, now: number, state: TimerState) => {
+    if (state === "ringing") return t("roomTimerRinging");
     if (state !== "ended") return formatTimerClock(timerRemainingMs(timer, now) ?? 0);
-    const at = timerEndedAt(timer, now);
+    const at = timerEndedAt(timer);
     return at == null ? t("roomTimerEnded") : t("roomTimerEndedAt", { time: clock(at) });
   };
 }
@@ -108,10 +113,15 @@ export function RoomTimers({ timers, roomName }: { timers: RoomTimer[]; roomName
   const { here, elsewhere } = timersByRoom(timers, roomName, now);
   const live = [...liveTimers(here, now), ...liveTimers(elsewhere, now)];
   const justEnded = [...here, ...elsewhere].filter((timer) => {
-    const at = timerEndedAt(timer, now);
-    return timerState(timer, now) === "ended" && at != null && now - at <= PILL_ENDED_MS;
+    const at = timerEndedAt(timer);
+    return at != null && now - at <= PILL_ENDED_MS;
   });
-  const soonest = live[0] ?? justEnded[0] ?? null;
+  /*
+   * A timer sounding anywhere in the house takes the bar, even over one
+   * counting down in this room: it is the only timer whose moment is now. Each
+   * list already has its ringing timers first, so this finds the nearest one.
+   */
+  const soonest = live.find((timer) => timerState(timer, now) === "ringing") ?? live[0] ?? justEnded[0] ?? null;
   if (!soonest) return null;
   const state = timerState(soonest, now);
   const shown = time(soonest, now, state);
@@ -155,7 +165,7 @@ export function RoomIdleTimers({ timers, roomName }: { timers: RoomTimer[]; room
           {where && where.toLowerCase() !== roomName.trim().toLowerCase() ? <span className="room-idle__timer-where">{where}</span> : null}
         </span>
         <span className="room-idle__timer-time">
-          {state === "paused" ? t("roomTimerPaused") : formatTimerClock(timerRemainingMs(timer, now) ?? 0)}
+          {state === "ringing" ? t("roomTimerRinging") : state === "paused" ? t("roomTimerPaused") : formatTimerClock(timerRemainingMs(timer, now) ?? 0)}
         </span>
       </li>;
     })}

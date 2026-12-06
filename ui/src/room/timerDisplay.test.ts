@@ -69,16 +69,53 @@ describe("timerState", () => {
     expect(timerState(ended(), NOW)).toBe("ended");
   });
 
-  test("a running timer whose time this screen watched pass has ended, poll or no poll", () => {
+  test("a running timer whose time this screen watched pass is ringing, not over", () => {
     const over = timer({ triggerTime: NOW - 1000 });
-    expect(timerState(over, NOW)).toBe("ended");
-    expect(timerEndedAt(over, NOW)).toBe(NOW - 1000);
+    expect(timerState(over, NOW)).toBe("ringing");
+    expect(timerEndedAt(over)).toBe(null);
   });
 
   test("a timer with no time at all is left counting rather than called ended", () => {
     expect(timerState(timer({ triggerTime: null }), NOW)).toBe("running");
-    expect(timerEndedAt(timer(), NOW)).toBe(null);
-    expect(timerEndedAt(ended(), NOW)).toBe(NOW - 60_000);
+    expect(timerEndedAt(timer())).toBe(null);
+    expect(timerEndedAt(ended())).toBe(NOW - 60_000);
+  });
+});
+
+/*
+ * The banana timer, as Home Assistant actually reported it: due at 21:22:42,
+ * still ON and in the running list at 21:24:21 and 21:24:33, and OFF only once
+ * it was dismissed at 21:24:35. Amazon's own remainingTime froze at a stale
+ * 118000 the whole time it rang, which is why nothing here counts on it.
+ */
+describe("a timer watched through its ring", () => {
+  const DUE = 1_796_592_162_287;
+  const banana = timer({ label: "banana", durationMs: 1_800_000, triggerTime: DUE });
+
+  test("counts down while its time is ahead", () => {
+    expect(timerState(banana, DUE - 600_000)).toBe("running");
+    expect(timerState(banana, DUE - 30_000)).toBe("soon");
+  });
+
+  test("is ringing, not ended, for as long as Amazon keeps it on", () => {
+    expect(timerState(banana, DUE + 1000)).toBe("ringing");
+    expect(timerState(banana, DUE + 99_000)).toBe("ringing");
+    expect(timerEndedAt(banana)).toBe(null);
+    expect(timerProgress(banana, DUE + 99_000)).toBe(1);
+  });
+
+  test("has ended only once the dismissal turns it off", () => {
+    const dismissed = timer({ status: "ended", triggerTime: null, endedAt: DUE });
+    expect(timerState(dismissed, DUE + 113_000)).toBe("ended");
+    expect(timerEndedAt(dismissed)).toBe(DUE);
+  });
+
+  test("while it rings it is still live, and it comes before one counting down", () => {
+    const counting = timer({ id: "counting", triggerTime: DUE + 600_000 });
+    const ringing = timer({ id: "ringing", triggerTime: DUE });
+    const at = DUE + 1000;
+    expect(liveTimers([counting, ringing], at).map((one) => one.id)).toEqual(["ringing", "counting"]);
+    expect(shownTimers([counting, ringing], at).map((one) => one.id)).toEqual(["ringing", "counting"]);
   });
 });
 

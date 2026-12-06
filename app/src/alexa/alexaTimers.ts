@@ -83,8 +83,12 @@ const positive = (value: unknown) => typeof value === "number" && Number.isFinit
  * nothing for a time it has no value for, which is why these are "positive"
  * rather than merely finite.
  *
- * Amazon's own words are ON, PAUSED and OFF, and OFF means a timer that has
- * gone off: its trigger time is in the past and is when it did.
+ * Amazon's own words are ON, PAUSED and OFF. ON covers both a timer counting
+ * down and one sounding on its Echo — a timer that has reached its trigger
+ * time stays ON, and in the running list, until somebody dismisses it, which
+ * is what turns it OFF. So "running" here means ON, and whether that is a
+ * countdown or a ringing Echo is a question about the time now, which the
+ * screen watching the clock answers (see timerState).
  */
 export function parseAlexaTimer(row: TimerRow): AlexaTimer | null {
   const id = text(row.id);

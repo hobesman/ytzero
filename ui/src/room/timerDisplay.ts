@@ -8,11 +8,16 @@
 import type { RoomTimer } from "./roomApi";
 
 /**
- * What a timer looks like on screen. "soon" is a running timer inside its last
- * minute, which is the one state worth shouting about: the rest are the
- * server's own three.
+ * What a timer looks like on screen.
+ *
+ * Two of these are the clock's rather than the server's. "soon" is a running
+ * timer inside its last minute. "ringing" is one whose time has passed and
+ * that Amazon still calls ON: a timer sounding on the Echo stays ON, and in
+ * the running list, until somebody dismisses it — a banana timer was watched
+ * ring for nearly two minutes that way — so the moment the room is beeping is
+ * the moment this has to be told apart from a timer that is over and done.
  */
-export type TimerState = "running" | "soon" | "paused" | "ended";
+export type TimerState = "running" | "soon" | "ringing" | "paused" | "ended";
 
 /** A running timer's last minute, where it turns red. */
 export const SOON_MS = 60_000;
@@ -30,23 +35,24 @@ export function timerRemainingMs(timer: RoomTimer, now: number): number | null {
 }
 
 /**
- * The state to paint it in. A running timer whose time is up has reached zero
- * on this screen's clock before the next poll could say so, which is as good as
- * ended.
+ * The state to paint it in. A timer Amazon still calls ON whose trigger time
+ * has passed is sounding on its Echo, not finished: only a dismissal turns it
+ * OFF, and only then has it ended.
  */
 export function timerState(timer: RoomTimer, now: number): TimerState {
   if (timer.status !== "running") return timer.status;
   const remaining = timerRemainingMs(timer, now);
   if (remaining === null) return "running";
-  if (remaining === 0) return "ended";
+  if (remaining === 0) return "ringing";
   return remaining <= SOON_MS ? "soon" : "running";
 }
 
-/** When it went off: what the server said, or the trigger time this screen watched pass. */
-export function timerEndedAt(timer: RoomTimer, now: number): number | null {
-  if (timer.status === "ended") return timer.endedAt;
-  return timerState(timer, now) === "ended" ? timer.triggerTime : null;
-}
+/**
+ * When it went off, for a timer that is over: the time Amazon had it due,
+ * which is when it rang rather than when it was dismissed. A ringing timer has
+ * no such time, because it has not finished happening.
+ */
+export const timerEndedAt = (timer: RoomTimer) => (timer.status === "ended" ? timer.endedAt : null);
 
 /**
  * A length as a clock: 15:46, 30:00, and 1:05:00 once past an hour. Seconds
@@ -64,26 +70,28 @@ export function formatTimerClock(ms: number): string {
 
 /** How far through the timer is, 0 to 1, or null when it was set for no length we know. */
 export function timerProgress(timer: RoomTimer, now: number): number | null {
-  if (timerState(timer, now) === "ended") return 1;
+  const state = timerState(timer, now);
+  if (state === "ringing" || state === "ended") return 1;
   const remaining = timerRemainingMs(timer, now);
   if (remaining == null || !timer.durationMs) return null;
   return Math.min(1, Math.max(0, 1 - remaining / timer.durationMs));
 }
 
-const RANK: Record<TimerState, number> = { soon: 0, running: 0, paused: 1, ended: 2 };
-
 /**
- * The timers worth showing, in the order they should read: what is counting
- * down, soonest first, then what is held, then what has gone off, most recent
- * first.
+ * Reading order: a timer sounding in the room comes before every other, then
+ * what is counting down, then what is held, then what is over.
  */
+const RANK: Record<TimerState, number> = { ringing: 0, soon: 1, running: 1, paused: 2, ended: 3 };
+
+/** The timers worth showing, in that order; the ones counting down soonest first, the ones over most recent first. */
 export function shownTimers(timers: readonly RoomTimer[], now: number): RoomTimer[] {
   return timers
     .filter((timer) => timerRemainingMs(timer, now) != null)
     .sort((a, b) => {
-      const order = RANK[timerState(a, now)] - RANK[timerState(b, now)];
+      const rank = RANK[timerState(a, now)];
+      const order = rank - RANK[timerState(b, now)];
       if (order !== 0) return order;
-      if (RANK[timerState(a, now)] === 2) return (timerEndedAt(b, now) ?? 0) - (timerEndedAt(a, now) ?? 0);
+      if (rank === 3) return (timerEndedAt(b) ?? 0) - (timerEndedAt(a) ?? 0);
       return (timerRemainingMs(a, now) ?? 0) - (timerRemainingMs(b, now) ?? 0);
     });
 }

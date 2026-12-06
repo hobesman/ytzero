@@ -617,11 +617,18 @@ pairing is for the TV app only: a browser page can't use its token.
 the house's Alexa timers are doing: the soonest counting down, this room's
 first, with the rest a tap away. Any timer anywhere puts it there, and one in
 another room is named, so "Kitchen 4:12" never leaves you guessing. The
-countdown is green, red in its last minute, amber while paused, and grey once
-it has gone off, with the time it ended; each state says so in words as well,
-so the colour is never the only signal. The idle clock screen shows the next
-three still counting. A timer that has gone off stays in the list for half an
-hour and keeps the pill for five minutes, but only while nothing is counting.
+countdown is green, red in its last minute, red and "Ringing" while the Echo
+is actually sounding, amber while paused, and grey once it is over, with the
+time it went off; each state says so in words as well, so the colour is never
+the only signal. A ringing timer takes the pill ahead of every other, even one
+counting down in this room. The idle clock screen shows the next three. A
+timer that is over stays in the list for half an hour and keeps the pill for
+five minutes, but only while nothing else is going on.
+
+Amazon keeps a timer that has reached its time **on** until somebody dismisses
+it, so "Ringing" is how long your Echo is actually beeping — a timer left
+unanswered shows that way for as long as it sounds — and "Ended" means
+dismissed.
 
 This reads Amazon's timers through Alexa Media Player's
 `sensor.<echo>_next_timer` entities, matched to rooms by the Echo each belongs
