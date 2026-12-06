@@ -63,10 +63,25 @@ export function clockDuration(ms: number): string {
 /** The badge naming where the sound comes from. Home Assistant names only the Echo's input, if that. */
 export type RoomSource = { kind: "music" } | { kind: "video" } | { kind: "books" } | { kind: "movies" } | { kind: "home-assistant"; source: string | null };
 
-export function roomSource(origin: RoomCurrent["origin"] | RoomPendingPlay["skill"], source: string | null = null): RoomSource {
+/**
+ * The service behind what an Echo plays on its own input, told by where its
+ * cover comes from: Home Assistant names only the input ("Local Speaker").
+ * Audible's covers are Amazon's too; its books are "By <author>".
+ */
+export function echoService(playing: { art?: string | null; artist?: string | null }): string | null {
+  let host: string;
+  try { host = new URL(playing.art ?? "").hostname.toLowerCase(); } catch { return null; }
+  const on = (domain: string) => host === domain || host.endsWith(`.${domain}`);
+  if (on("media-amazon.com") || on("ssl-images-amazon.com")) return /^by\s/i.test(playing.artist ?? "") ? "Audible" : "Amazon Music";
+  if (on("scdn.co") || on("spotifycdn.com")) return "Spotify";
+  if (on("mzstatic.com")) return "Apple Music";
+  return null;
+}
+
+export function roomSource(origin: RoomCurrent["origin"] | RoomPendingPlay["skill"], source: string | null = null, playing: { art?: string | null; artist?: string | null } = {}): RoomSource {
   if (origin === "music" || origin === "video" || origin === "books" || origin === "movies") return { kind: origin };
-  // "Local Speaker" is the Echo's own input (Amazon Music, radio, podcasts): it names nothing a person would recognise.
-  return { kind: "home-assistant", source: source && source.trim().toLowerCase() !== "local speaker" ? source : null };
+  // "Local Speaker" is the Echo's own input (Amazon Music, radio, podcasts): it names nothing a person would recognise, so the service does.
+  return { kind: "home-assistant", source: source && source.trim().toLowerCase() !== "local speaker" ? source : echoService(playing) };
 }
 
 /** What the now-playing panel shows. */

@@ -195,7 +195,7 @@ export function RoomNowPlaying({ roomName, room, display, control, receivedAt, n
 
   const item = display.kind === "starting" ? display.item : display.kind === "idle" ? null : display.current;
   const source = display.kind === "starting" ? roomSource(display.item.skill)
-    : display.kind === "idle" ? null : roomSource(display.current.origin, display.current.source);
+    : display.kind === "idle" ? null : roomSource(display.current.origin, display.current.source, display.current);
   const playing = display.kind === "playing" || display.kind === "starting";
   const toggleBusy = control?.action === "pause" || control?.action === "resume";
   // A book: next and previous are chapters, with skips of 30 seconds either side of play.
