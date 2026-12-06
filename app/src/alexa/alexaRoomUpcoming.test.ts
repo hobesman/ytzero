@@ -1,0 +1,48 @@
+import { describe, expect, test } from "bun:test";
+import { Hono } from "hono";
+import type { StoredMusicTrack } from "../music/musicCatalog";
+import { registerAlexaRoomHistoryRoutes } from "../routes/alexaRoomHistoryRoutes";
+import { createAlexaNextPicks } from "./alexaNextPicks";
+import type { NowPlaying } from "./alexaNowPlaying";
+import { encodePlaybackToken } from "./alexaPlayback";
+import type { AlexaRoomStore } from "./alexaRooms";
+import type { AlexaRoomSettings } from "./alexaRoomSettings";
+
+const id = (n: number) => `vid${String(n).padStart(8, "0")}`;
+const track = (n: number) => ({ videoId: id(n), title: `Song ${n}`, artist: "Artist", thumbnail: "", duration: 200 }) as StoredMusicTrack;
+
+function upcomingApi(record: Partial<NowPlaying>) {
+  const nextPicks = createAlexaNextPicks();
+  const api = new Hono<{ Variables: { userId: number } }>();
+  const nowPlaying = { videoId: id(1), title: "Song 1", artist: "Artist", art: "", durationMs: 200_000, state: "playing", offsetMs: 0,
+    startedAt: new Date().toISOString(), nextToken: null, updatedAt: new Date().toISOString(), ...record } as NowPlaying;
+  const rooms = { devices: async () => [{ skill: "music", deviceId: "echo", room: "Kitchen", nowPlaying }] } as unknown as AlexaRoomStore;
+  const settings = { queueById: async () => null } as unknown as AlexaRoomSettings;
+  registerAlexaRoomHistoryRoutes(api, {
+    currentUserId: () => 7, rooms, settings, nextPicks,
+    findTracks: async (ids) => new Map(ids.map((videoId) => [videoId, track(Number(videoId.slice(3)))])),
+  });
+  return { nextPicks, upcoming: async () => (await api.request("/alexa/rooms/kitchen/upcoming")).json() as Promise<{ songs: { videoId: string }[]; station: boolean }> };
+}
+
+describe("room up next", () => {
+  test("shows the song a station chose as this one started, before Alexa queues it", async () => {
+    const token = encodePlaybackToken({ seed: { kind: "track", videoId: id(1) }, videoId: id(1), served: [], skipped: [], failures: 0 });
+    const { nextPicks, upcoming } = upcomingApi({ token });
+    expect((await upcoming()).songs).toEqual([]);
+    const chosen = Promise.resolve({ track: track(2) });
+    nextPicks.set(7, token, chosen);
+    await chosen;
+    expect(await upcoming()).toMatchObject({ songs: [{ videoId: id(2) }], station: true });
+  });
+
+  test("once Alexa has queued a song, that one is shown", async () => {
+    const state = { seed: { kind: "track" as const, videoId: id(1) }, served: [] as string[], skipped: [] as string[], failures: 0 };
+    const token = encodePlaybackToken({ ...state, videoId: id(1) });
+    const { nextPicks, upcoming } = upcomingApi({ token, nextToken: encodePlaybackToken({ ...state, videoId: id(3) }) });
+    const chosen = Promise.resolve({ track: track(2) });
+    nextPicks.set(7, token, chosen);
+    await chosen;
+    expect((await upcoming()).songs.map((song) => song.videoId)).toEqual([id(3)]);
+  });
+});
