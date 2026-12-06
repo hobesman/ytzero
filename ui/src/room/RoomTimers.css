@@ -108,8 +108,18 @@
 .room-idle__timers {
   display: flex; flex-direction: column; gap: 10px; list-style: none; margin: 32px 0 0; padding: 0; width: min(560px, 80vw);
 }
-.room-idle__timer { align-items: baseline; display: flex; gap: 20px; justify-content: space-between; }
-.room-idle__timer-name { display: flex; font-size: clamp(20px, 2.2vw, 28px); gap: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-idle__timer { align-items: baseline; display: flex; gap: 14px; }
+.room-idle__timer-name { display: flex; flex: 0 1 auto; font-size: clamp(20px, 2.2vw, 28px); gap: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/*
+ * Names sit left and times right so the times line up in a column, which with
+ * three timers is what lets you read them at a glance. Across a tablet that
+ * leaves a stretch of dark between a name and its own countdown, and from the
+ * other side of the room the two stop looking like one line. A dotted run on
+ * the baseline carries the eye across, the way a contents page does; it is
+ * decoration, so the screen reader never sees it.
+ */
+.room-idle__timer-leader { border-bottom: 2px dotted #3a3a3a; flex: 1 1 auto; min-width: 24px; }
+.room-idle__timer--ringing .room-idle__timer-leader { border-bottom-color: #6b4542; }
 .room-idle__timer-where { opacity: .6; }
 .room-idle__timer-time { color: #b5b5b5; font-size: clamp(22px, 2.4vw, 30px); font-variant-numeric: tabular-nums; }
 .room-idle__timer--soon .room-idle__timer-time { color: #c4554d; }
