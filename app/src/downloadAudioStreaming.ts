@@ -9,6 +9,7 @@ import { defaultAudioDiagnostic, type AudioDiagnostic } from "./audioDiagnostics
 import { createAudioSourceResolver, type AudioSource } from "./audioSourceResolver";
 import { googleVideoHost, safeGoogleVideoUrl } from "./audioUpstreamUrl";
 import { createDownloadAudioVodStreaming } from "./downloadAudioVodStreaming";
+import { FRESH_URL_POLL_MS, freshUrlDeadline } from "./freshStreamUrl";
 import { rangedYtdlpHeaders } from "./ytdlpHttpHeaders";
 
 interface DownloadAudioStreamingDependencies {
@@ -31,7 +32,10 @@ const FRESH_URL_WINDOW_MS = 5_000;
  * Googlevideo refuses a just-issued audio address for its first few seconds
  * (403), then serves it for its whole life. On the live server addresses
  * started working about 3 s after yt-dlp returned them, so waiting up to 7 s
- * beats a 4–5 s yt-dlp lookup whose new address starts out refused too.
+ * beats a 4–5 s yt-dlp lookup whose new address starts out refused too. When
+ * yt-dlp says when the address goes live (`available_at`), the retries go on
+ * until then, the way the video path waits (see freshStreamUrl.ts): that wait
+ * reached 2–29 s, and a new address only starts a new one.
  */
 const FRESH_URL_RETRY_DELAYS_MS = [500, 1_000, 1_500, 2_000, 2_000];
 
@@ -147,8 +151,15 @@ export function createDownloadAudioStreaming(dependencies: DownloadAudioStreamin
   async function retryFreshForbidden(
     userId: number, videoId: string, source: AudioSource, range: AudioByteRange, signal: AbortSignal,
   ): Promise<Response | null> {
-    if (!source.issuedAt || Date.now() - source.issuedAt > FRESH_URL_WINDOW_MS) return null;
-    for (const delay of freshUrlRetryDelaysMs) {
+    if (!source.issuedAt) return null;
+    // Past yt-dlp's available_at (plus grace) a 403 is a real refusal; without it, only a just-issued address is waited on.
+    const deadline = source.availableAt != null ? freshUrlDeadline(source.issuedAt, source.availableAt) : null;
+    if (deadline == null ? Date.now() - source.issuedAt > FRESH_URL_WINDOW_MS : Date.now() >= deadline) return null;
+    // The usual schedule first, then, while available_at is still ahead, a retry every poll interval, as many as that allows.
+    const extra = deadline == null ? 0 : Math.ceil(Math.max(0, deadline - Date.now()) / FRESH_URL_POLL_MS);
+    const delays = [...freshUrlRetryDelaysMs, ...Array<number>(extra).fill(freshUrlRetryDelaysMs.at(-1) ?? FRESH_URL_POLL_MS)];
+    for (const [index, delay] of delays.entries()) {
+      if (index >= freshUrlRetryDelaysMs.length && deadline != null && Date.now() >= deadline) break;
       if (!await waitForFreshUrlRetry(delay, signal)) return null;
       const retry = await fetchAudioUpstream(userId, videoId, source, range, signal);
       if (!retry || retry.status !== 403) return retry;

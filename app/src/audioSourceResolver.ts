@@ -3,6 +3,7 @@ import { defaultAudioDiagnostic, type AudioDiagnostic } from "./audioDiagnostics
 import { downloadCookieAttempts, isAnonymousAddressRefusal, recordDownloadAttempt, redactYtdlpDiagnostic } from "./downloadStrategy";
 import { safeGoogleVideoUrl } from "./audioUpstreamUrl";
 import { ytdlpAttemptArgs } from "./downloadConfig";
+import { parseAvailableAt } from "./freshStreamUrl";
 import { parseYtdlpHttpHeaders, type YtdlpHttpHeaders } from "./ytdlpHttpHeaders";
 
 export interface AudioSource {
@@ -10,6 +11,8 @@ export interface AudioSource {
   mime: string;
   expiresAt: number;
   issuedAt?: number;
+  /** When Googlevideo starts serving the address (yt-dlp's `available_at`), or null when yt-dlp didn't say. */
+  availableAt?: number | null;
   httpHeaders: YtdlpHttpHeaders;
 }
 
@@ -67,6 +70,8 @@ export function createAudioSourceResolver(dependencies: AudioSourceResolverDepen
       "--print", "urls",
       "--print", "%(ext)s",
       "--print", "%(http_headers)j",
+      // Last, so output from a yt-dlp without it ("NA") still parses.
+      "--print", "%(available_at)s",
     ];
     if (signal.aborted) return { source: null, anonymousRefused: false };
 
@@ -110,7 +115,10 @@ export function createAudioSourceResolver(dependencies: AudioSourceResolverDepen
         reportFailure("unsupported_extension");
         return { source: null, anonymousRefused: false };
       }
-      return { source: { url, mime: "audio/mp4", expiresAt: audioUrlExpiry(url), issuedAt: Date.now(), httpHeaders }, anonymousRefused: false };
+      return {
+        source: { url, mime: "audio/mp4", expiresAt: audioUrlExpiry(url), issuedAt: Date.now(), availableAt: parseAvailableAt(lines[3]), httpHeaders },
+        anonymousRefused: false,
+      };
     } catch {
       if (!signal.aborted) reportFailure("process_io_failed");
       return { source: null, anonymousRefused: false };
