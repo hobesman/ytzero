@@ -120,7 +120,15 @@
  */
 .room-idle__timer-leader { border-bottom: 2px dotted #3a3a3a; flex: 1 1 auto; min-width: 24px; }
 .room-idle__timer--ringing .room-idle__timer-leader { border-bottom-color: #6b4542; }
-.room-idle__timer-where { opacity: .6; }
+/*
+ * The room a timer is in is set off by its brackets, not by being dimmed.
+ * Dimming was opacity on a span inside the name, so it was always a fraction
+ * of whatever the name happened to be: on a ringing row, whose name brightens
+ * to #d8d8d8, 60% of that landed at about #828282 — within a hair of an
+ * ordinary row's name, so the one row that showed a room name was the one
+ * where the dimming said nothing. Brackets read at any brightness, and across
+ * a room.
+ */
 .room-idle__timer-time { color: #b5b5b5; font-size: clamp(22px, 2.4vw, 30px); font-variant-numeric: tabular-nums; }
 .room-idle__timer--soon .room-idle__timer-time { color: #c4554d; }
 .room-idle__timer--paused .room-idle__timer-time { color: #a8893f; font-variant-numeric: normal; }

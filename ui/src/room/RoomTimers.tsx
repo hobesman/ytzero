@@ -162,7 +162,7 @@ export function RoomIdleTimers({ timers, roomName }: { timers: RoomTimer[]; room
       return <li key={timer.id} className={`room-idle__timer room-idle__timer--${state}`}>
         <span className="room-idle__timer-name">
           {timerName(timer, t("roomTimerUnnamed"))}
-          {where && where.toLowerCase() !== roomName.trim().toLowerCase() ? <span className="room-idle__timer-where">{where}</span> : null}
+          {where && where.toLowerCase() !== roomName.trim().toLowerCase() ? <span className="room-idle__timer-where">{t("roomTimerWhere", { where })}</span> : null}
         </span>
         {/* The dotted run that carries the eye from the name to its own countdown; see the CSS. */}
         <span className="room-idle__timer-leader" aria-hidden="true" />
