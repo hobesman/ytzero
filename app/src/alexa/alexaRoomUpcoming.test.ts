@@ -22,7 +22,7 @@ function upcomingApi(record: Partial<NowPlaying>) {
     currentUserId: () => 7, rooms, settings, nextPicks,
     findTracks: async (ids) => new Map(ids.map((videoId) => [videoId, track(Number(videoId.slice(3)))])),
   });
-  return { nextPicks, upcoming: async () => (await api.request("/alexa/rooms/kitchen/upcoming")).json() as Promise<{ songs: { videoId: string }[]; station: boolean }> };
+  return { nextPicks, upcoming: async () => (await api.request("/alexa/rooms/kitchen/upcoming")).json() as Promise<{ playing: boolean; songs: { videoId: string }[]; station: boolean }> };
 }
 
 describe("room up next", () => {
@@ -34,6 +34,12 @@ describe("room up next", () => {
     nextPicks.set(7, token, chosen);
     await chosen;
     expect(await upcoming()).toMatchObject({ songs: [{ videoId: id(2) }], station: true });
+  });
+
+  test("a song Alexa never reported ending counts as finished once well past its end", async () => {
+    const token = encodePlaybackToken({ seed: { kind: "track", videoId: id(1) }, videoId: id(1), served: [], skipped: [], failures: 0 });
+    const { upcoming } = upcomingApi({ token, startedAt: new Date(Date.now() - 3_600_000).toISOString() });
+    expect(await upcoming()).toMatchObject({ playing: false, songs: [] });
   });
 
   test("once Alexa has queued a song, that one is shown", async () => {

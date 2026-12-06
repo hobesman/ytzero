@@ -1,5 +1,6 @@
 import type { Context, Hono } from "hono";
 import type { AlexaSkillKind } from "../alexa/alexaNowPlaying";
+import { nowPlayingAsOf } from "../alexa/alexaNowPlaying";
 import { decodePlaybackToken } from "../alexa/alexaPlayback";
 import { roomRecord } from "../alexa/alexaRoomControl";
 import { alexaNextPicks, type AlexaNextPicks } from "../alexa/alexaNextPicks";
@@ -53,7 +54,10 @@ export function registerAlexaRoomHistoryRoutes(api: Hono<ApiEnvironment>, depend
     const room = normalizeRoomName(context.req.param("room"));
     if (!room) return context.json({ error: "invalid room" }, 400);
     const userId = dependencies.currentUserId(context);
-    const devices = (await dependencies.rooms.devices(userId)).filter((device) => device.skill === "music");
+    // A song Alexa never reported ending counts as finished once well past its end, as on the room page.
+    const at = Date.now();
+    const devices = (await dependencies.rooms.devices(userId)).filter((device) => device.skill === "music")
+      .map((device) => device.nowPlaying ? { ...device, nowPlaying: nowPlayingAsOf(device.nowPlaying, at) } : device);
     const record = roomRecord(devices, room)?.record ?? null;
     const state = record && record.state !== "finished" ? decodePlaybackToken(record.token) : null;
     if (!state) return context.json({ room, playing: false, station: false, songs: [] });

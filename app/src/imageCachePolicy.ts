@@ -1,4 +1,5 @@
-const ALLOWED_IMAGE_HOSTS = ["ytimg.com", "ggpht.com", "googleusercontent.com", "youtube.com", "dearrow-thumb.ajay.app"];
+// Amazon's hosts carry the covers of songs heard through Amazon Music on the household's Echoes.
+const ALLOWED_IMAGE_HOSTS = ["ytimg.com", "ggpht.com", "googleusercontent.com", "youtube.com", "dearrow-thumb.ajay.app", "media-amazon.com", "ssl-images-amazon.com"];
 
 export function shouldExposeImageCacheMiss(value: string | undefined): boolean {
   return value === "error";

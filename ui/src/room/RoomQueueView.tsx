@@ -48,18 +48,20 @@ export function RoomMusicQueue({ roomName, playingId, current, onPlaySongs }: {
   const { t } = useI18n();
   const upcoming = useMusicData(useCallback(() => roomApi.upcoming(roomName), [roomName]));
   const songs = upcoming.data?.songs.map(asTrack) ?? [];
-  const elsewhere = !upcoming.data?.playing && current?.origin === "home-assistant" && current.state === "playing";
+  // What the Echo plays now wins over a song of ours it left behind, which may still read as playing.
+  const elsewhere = current?.origin === "home-assistant" && current.state === "playing";
+  const ours = Boolean(upcoming.data?.playing) && !elsewhere;
   const idle = elsewhere
     ? current?.source ? t("roomUpNextElsewhere", { room: roomName, source: current.source }) : t("roomUpNextElsewhereUnnamed", { room: roomName })
     : t("roomUpNextIdle", { room: roomName });
   return <>
     <section className="music-shelf">
-      <SectionHeader title={t("roomUpNext")} level={2} description={upcoming.data?.playing ? undefined : idle} />
+      <SectionHeader title={t("roomUpNext")} level={2} description={ours ? undefined : idle} />
       {upcoming.failed ? <MusicNote text={t("roomQueueLoadFailed")} onRetry={upcoming.retry} />
         : !upcoming.data ? <MenuLoading label={t("loading")} />
-        : songs.length ? <MusicTrackList menu={false} tracks={songs} playingId={playingId} onPlay={(_track, index) => onPlaySongs(songs, index, t("roomUpNext"))} />
-        : upcoming.data.playing || elsewhere ? null : <EmptyState compact icon={<ListMusic />} title={t("roomUpNextNothing")} />}
-      {upcoming.data?.playing && upcoming.data.station
+        : ours && songs.length ? <MusicTrackList menu={false} tracks={songs} playingId={playingId} onPlay={(_track, index) => onPlaySongs(songs, index, t("roomUpNext"))} />
+        : ours || elsewhere ? null : <EmptyState compact icon={<ListMusic />} title={t("roomUpNextNothing")} />}
+      {ours && upcoming.data?.station
         ? <p className="room-music__hint room-queue__station"><Radio aria-hidden="true" />{t("roomUpNextStation")}</p> : null}
     </section>
     <RoomRecentlyPlayed roomName={roomName} skill="music" playingId={playingId}
