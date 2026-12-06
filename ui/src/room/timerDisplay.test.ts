@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { RoomTimer } from "./roomApi";
 import {
-  formatTimerClock, liveTimers, shownTimers, SOON_MS, timerEndedAt, timerName, timerProgress, timerRemainingMs,
+  formatTimerClock, liveTimers, shownTimers, SOON_MS, timerEndedAt, timerLeftFraction, timerName, timerRemainingMs,
   timerState, timersByRoom, timerWhere,
 } from "./timerDisplay";
 
@@ -101,7 +101,7 @@ describe("a timer watched through its ring", () => {
     expect(timerState(banana, DUE + 1000)).toBe("ringing");
     expect(timerState(banana, DUE + 99_000)).toBe("ringing");
     expect(timerEndedAt(banana)).toBe(null);
-    expect(timerProgress(banana, DUE + 99_000)).toBe(1);
+    expect(timerLeftFraction(banana, DUE + 99_000)).toBe(0);
   });
 
   test("has ended only once the dismissal turns it off", () => {
@@ -119,20 +119,25 @@ describe("a timer watched through its ring", () => {
   });
 });
 
-describe("timerProgress", () => {
-  test("is how far through the timer is, not how much is left", () => {
-    expect(timerProgress(timer(), NOW)).toBe(0.5);
-    expect(timerProgress(timer({ triggerTime: NOW + 1_350_000 }), NOW)).toBe(0.25);
+describe("timerLeftFraction", () => {
+  test("is how much of the timer is left, so a dial drains rather than fills", () => {
+    expect(timerLeftFraction(timer({ triggerTime: NOW + 1_800_000 }), NOW)).toBe(1);
+    expect(timerLeftFraction(timer(), NOW)).toBe(0.5);
+    expect(timerLeftFraction(timer({ triggerTime: NOW + 450_000 }), NOW)).toBe(0.25);
   });
 
-  test("a timer that has gone off is all the way through, however little it knows about itself", () => {
-    expect(timerProgress(ended(), NOW)).toBe(1);
-    expect(timerProgress(ended({ durationMs: null }), NOW)).toBe(1);
+  test("a timer just set is full, which is the moment somebody is watching it", () => {
+    expect(timerLeftFraction(timer({ durationMs: 300_000, triggerTime: NOW + 299_000 }), NOW)).toBe(299_000 / 300_000);
+  });
+
+  test("a timer that has gone off has nothing left, however little it knows about itself", () => {
+    expect(timerLeftFraction(ended(), NOW)).toBe(0);
+    expect(timerLeftFraction(ended({ durationMs: null }), NOW)).toBe(0);
   });
 
   test("is nothing without a length to measure against", () => {
-    expect(timerProgress(timer({ durationMs: null }), NOW)).toBe(null);
-    expect(timerProgress(timer({ durationMs: 0 }), NOW)).toBe(null);
+    expect(timerLeftFraction(timer({ durationMs: null }), NOW)).toBe(null);
+    expect(timerLeftFraction(timer({ durationMs: 0 }), NOW)).toBe(null);
   });
 });
 

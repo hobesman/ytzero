@@ -18,7 +18,7 @@ import { deviceTimeZone } from "./roomState";
 import { useNow } from "./useRoomState";
 import type { RoomTimer } from "./roomApi";
 import {
-  formatTimerClock, liveTimers, timerEndedAt, timerName, timerProgress, timerRemainingMs, timerState, timersByRoom,
+  formatTimerClock, liveTimers, timerEndedAt, timerLeftFraction, timerName, timerRemainingMs, timerState, timersByRoom,
   timerWhere, type TimerState,
 } from "./timerDisplay";
 import "./RoomTimers.css";
@@ -38,13 +38,13 @@ function useEndedClock() {
   return (at: number) => new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: deviceTimeZone() }).format(at);
 }
 
-/** The ring around the pill: one circle, drawn as far round as the timer has run. */
-function TimerRing({ progress }: { progress: number | null }) {
+/** The ring around the pill: one circle holding as much of itself as the timer has left. */
+function TimerRing({ left }: { left: number | null }) {
   const circumference = 2 * Math.PI * 14;
   return <svg className="room-timer-ring" viewBox="0 0 32 32" aria-hidden="true">
     <circle className="room-timer-ring__track" cx="16" cy="16" r="14" />
-    {progress == null ? null : <circle className="room-timer-ring__run" cx="16" cy="16" r="14"
-      strokeDasharray={circumference} strokeDashoffset={circumference * (1 - progress)} />}
+    {left == null ? null : <circle className="room-timer-ring__run" cx="16" cy="16" r="14"
+      strokeDasharray={circumference} strokeDashoffset={circumference * (1 - left)} />}
   </svg>;
 }
 
@@ -80,7 +80,7 @@ function TimerRow({ timer, now, showWhere }: { timer: RoomTimer; now: number; sh
         <span className="room-timer-row__left">{time(timer, now, state)}</span>
       </span>
     </div>
-    <ProgressBar className="room-timer-row__bar" value={(timerProgress(timer, now) ?? 0) * 100} label={name} />
+    <ProgressBar className="room-timer-row__bar" value={(timerLeftFraction(timer, now) ?? 0) * 100} label={name} />
     {state === "paused" ? <span className="room-timer-row__note">{t("roomTimerPaused")}</span> : null}
   </li>;
 }
@@ -131,7 +131,7 @@ export function RoomTimers({ timers, roomName }: { timers: RoomTimer[]; roomName
   const trigger = <button type="button" className={`room-timer-pill room-timer-pill--${state}`}
     aria-label={where ? t("roomTimersOpenElsewhere", { time: shown, room: where }) : t("roomTimersOpen", { time: shown })}>
     <span className="room-timer-pill__dial">
-      <TimerRing progress={timerProgress(soonest, now)} />
+      <TimerRing left={timerLeftFraction(soonest, now)} />
       <Timer className="room-timer-pill__icon" aria-hidden="true" />
     </span>
     {where ? <span className="room-timer-pill__where">{where}</span> : null}

@@ -68,13 +68,19 @@ export function formatTimerClock(ms: number): string {
   return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${minutes}:${pad(seconds)}`;
 }
 
-/** How far through the timer is, 0 to 1, or null when it was set for no length we know. */
-export function timerProgress(timer: RoomTimer, now: number): number | null {
+/**
+ * How much of the timer is left, 0 to 1, or null when it was set for no length
+ * we know. A dial drains as a kitchen timer's does: full when it is set, gone
+ * when it goes off. Drawn the other way round, the only timer that looks full
+ * is one that has finished, and a timer somebody has just set — the one moment
+ * they are watching it — looks like nothing is happening.
+ */
+export function timerLeftFraction(timer: RoomTimer, now: number): number | null {
   const state = timerState(timer, now);
-  if (state === "ringing" || state === "ended") return 1;
+  if (state === "ringing" || state === "ended") return 0;
   const remaining = timerRemainingMs(timer, now);
   if (remaining == null || !timer.durationMs) return null;
-  return Math.min(1, Math.max(0, 1 - remaining / timer.durationMs));
+  return Math.min(1, Math.max(0, remaining / timer.durationMs));
 }
 
 /**
