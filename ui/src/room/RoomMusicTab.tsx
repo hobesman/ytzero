@@ -12,7 +12,7 @@ import {
   MusicAlbumCard, MusicArtistCard, MusicDetailHeader, MusicGenreTile, MusicNote, MusicPlaylistCard, MusicShelf, MusicTrackList, MusicUserPlaylistCard,
   albumDetail, useMusicData,
 } from "../music/MusicParts";
-import { roomApi, type RoomQueue, type RoomSeed } from "./roomApi";
+import { roomApi, type RoomCurrent, type RoomQueue, type RoomSeed } from "./roomApi";
 import { deviceTimeZone, roomPath, shuffledCopy } from "./roomState";
 import type { RoomCommand } from "./useRoomState";
 import { RoomSearchBox } from "./RoomSearchBox";
@@ -258,7 +258,7 @@ function DetailView({ music, kind, id, roomName }: { music: RoomMusic; kind: str
  * every song, album, playlist, artist and station starts there through the
  * room's queue. `path` is what follows `/room/<room>/music/`.
  */
-export function RoomMusicTab({ roomName, homeRoom, path, onCommand, playingKey }: { roomName: string; homeRoom: string; path: string[]; onCommand: RoomCommand; playingKey: string }) {
+export function RoomMusicTab({ roomName, homeRoom, path, onCommand, playingKey, current }: { roomName: string; homeRoom: string; path: string[]; onCommand: RoomCommand; playingKey: string; current?: RoomCurrent | null }) {
   const location = useLocation();
   const [queue, setQueue] = useState<RoomQueue | null | undefined>(undefined);
   const loadQueue = useCallback(() => { roomApi.queue(roomName).then(setQueue, () => setQueue(undefined)); }, [roomName]);
@@ -271,7 +271,7 @@ export function RoomMusicTab({ roomName, homeRoom, path, onCommand, playingKey }
     <RoomSearchBox value={query} placeholder={music.t("musicSearchPlaceholder")} onSearch={music.search} />
     {music.failure ? <Alert variant="danger" role="alert" className="room-tab__failure">{music.failure}</Alert> : null}
     {kind === "search" && query ? <SearchView music={music} query={query} roomName={roomName} />
-      : kind === "queue" ? <RoomMusicQueue roomName={roomName} playingId={null} onPlaySongs={music.playTracks} />
+      : kind === "queue" ? <RoomMusicQueue roomName={roomName} playingId={null} current={current} onPlaySongs={music.playTracks} />
       : kind && id && ["album", "artist", "genre", "playlist", "mine"].includes(kind) ? <DetailView music={music} kind={kind} id={decodeURIComponent(id)} roomName={roomName} />
       : <HomeView music={music} roomName={roomName} queue={queue} onReplay={replay} playingKey={playingKey} />}
   </div>;

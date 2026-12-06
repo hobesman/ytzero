@@ -11,6 +11,7 @@ import { decodePlaybackToken } from "../alexa/alexaPlayback";
 import { answerRoomIntent, trackDevice, type NowPlayingTracking } from "../alexa/alexaRoomIntents";
 import { createAlexaRoomStore, type AlexaRoomStore } from "../alexa/alexaRooms";
 import { createAlexaRoomSettings, type AlexaRoomSettings } from "../alexa/alexaRoomSettings";
+import { alexaNextPicks } from "../alexa/alexaNextPicks";
 import type { AlexaQueueSource } from "../alexa/alexaQueue";
 import { decodeVideoToken } from "../alexa/alexaVideoSkill";
 import { createAlexaSignatureVerifier, type AlexaSignatureVerifier } from "../alexa/alexaSignature";
@@ -183,6 +184,7 @@ export function createAlexaRouter(dependencies: AlexaRouteDependencies = {}): Ho
       findTrack: dependencies.skill?.findTrack,
       saveTracks: dependencies.skill?.saveTracks,
       queues: dependencies.skill?.queues ?? queues,
+      nextPicks: dependencies.skill?.nextPicks ?? alexaNextPicks,
       albumArt,
       findGenre: dependencies.skill?.findGenre ?? ((userId, spoken) => findGenrePlaylist({ genres: pages.genres, genre: pages.genre, searchPlaylists: client.searchPlaylists }, userId, spoken)),
     });

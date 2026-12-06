@@ -7,6 +7,7 @@ import {
   advancedState, decodePlaybackToken, encodePlaybackToken, playDirective, playResponse, retriedState, silent, speak, stopDirective,
   type AlexaPlaybackState, type AlexaResponse,
 } from "./alexaPlayback";
+import { createAlexaNextPicks, type AlexaNextPick, type AlexaNextPicks } from "./alexaNextPicks";
 import { nextInQueue, startRoomQueue, type AlexaQueueSource } from "./alexaQueue";
 import { isoDurationSeconds } from "./alexaVideoMatch";
 
@@ -58,6 +59,8 @@ export interface AlexaSkillDependencies {
   queues?: AlexaQueueSource;
   /** The song's album cover for the Echo's screen and the tablet, rather than a music video's frame; see musicAlbumArt.ts. */
   albumArt?: (userId: number, track: StoredMusicTrack) => Promise<string>;
+  /** The song chosen to follow each stream, shared with the room tablet's "up next"; see alexaNextPicks.ts. */
+  nextPicks?: AlexaNextPicks;
 }
 
 const MAX_FAILURES_IN_A_ROW = 3;
@@ -77,6 +80,7 @@ const UNSUPPORTED_INTENTS = new Set([
 export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
   const findTrack = dependencies.findTrack ?? musicTrack;
   const saveTracks = dependencies.saveTracks ?? upsertMusicTracks;
+  const picks = dependencies.nextPicks ?? createAlexaNextPicks();
   // When each stream token began playing, so a pause and resume stay one listen.
   const listens = new Map<string, { startedAt: Date; skipped: boolean }>();
 
@@ -104,12 +108,44 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
     return extra.speech === undefined ? silent([directive]) : playResponse(extra.speech, directive);
   }
 
-  /** The song after the current one and the state that plays it: the queue's or album's next track, else the station's pick. */
-  async function following(userId: number, state: AlexaPlaybackState, skippingCurrent: boolean, failed = false): Promise<{ track: StoredMusicTrack; state: AlexaPlaybackState } | null> {
+  /** The song after the current one: the queue's or album's next track, else the station's pick. */
+  async function choose(userId: number, state: AlexaPlaybackState, skippingCurrent: boolean): Promise<AlexaNextPick | null> {
     const queued = dependencies.queues ? await nextInQueue(dependencies.queues, findTrack, userId, state) : null;
-    if (queued) return { track: queued.track, state: advancedState(state, queued.track.videoId, skippingCurrent, failed, queued.ref) };
+    if (queued) return { track: queued.track, queue: queued.ref };
     const track = await nextTrack(userId, state, skippingCurrent);
-    return track ? { track, state: advancedState(state, track.videoId, skippingCurrent, failed) } : null;
+    return track ? { track } : null;
+  }
+
+  /**
+   * Chooses the song after this stream as it starts, and fetches that song's
+   * audio now: a fresh address can take longer to start serving than the
+   * warning Alexa gives before the end.
+   */
+  function chooseAhead(userId: number, token: string, state: AlexaPlaybackState): void {
+    if (picks.get(userId, token)) return;
+    const pick = choose(userId, state, false).then((chosen) => {
+      if (chosen) dependencies.prepare(userId, chosen.track.videoId);
+      else picks.delete(userId, token);
+      return chosen;
+    }, (error) => {
+      picks.delete(userId, token);
+      log.warn("alexa.next_pick_failed", { error: error instanceof Error ? error.message : String(error) });
+      return null;
+    });
+    picks.set(userId, token, pick);
+  }
+
+  /**
+   * The song after the current one and the state that plays it. The song
+   * chosen as the stream started is kept, so what plays is what the tablet
+   * showed and its audio is ready; a room queue is read again, as it may have
+   * changed since.
+   */
+  async function following(userId: number, state: AlexaPlaybackState, skippingCurrent: boolean, failed = false, token?: string): Promise<{ track: StoredMusicTrack; state: AlexaPlaybackState } | null> {
+    const ahead = token && !state.queue ? await picks.get(userId, token) : null;
+    const chosen = ahead ?? await choose(userId, state, skippingCurrent);
+    if (!chosen) return null;
+    return { track: chosen.track, state: advancedState(state, chosen.track.videoId, skippingCurrent, failed, chosen.queue) };
   }
 
   /** The station's next song after the current one: the album's next track, else the station's pick. */
@@ -177,7 +213,7 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
     if (!state) return speech ? speak(`Nothing is playing. ${ASK}`, ASK) : silent();
     const listen = token ? listens.get(token) : undefined;
     if (listen) listen.skipped = true;
-    const next = await following(userId, state, true);
+    const next = await following(userId, state, true, false, token);
     if (!next) return speech ? speak("That's the end of this station.") : silent([stopDirective]);
     return play(userId, next.state, next.track, "REPLACE_ALL");
   }
@@ -237,6 +273,8 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
     const token = envelope.request?.token;
     if (type === "AudioPlayer.PlaybackStarted") {
       if (token) remember(token, new Date(Date.parse(envelope.request?.timestamp ?? "") || Date.now()));
+      const state = decodePlaybackToken(token);
+      if (token && state) chooseAhead(userId, token, state);
       return silent();
     }
     if (type === "AudioPlayer.PlaybackFinished") return finishListen(userId, envelope, "completed").then(() => silent());
@@ -244,7 +282,7 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
     if (type === "AudioPlayer.PlaybackNearlyFinished") {
       const state = decodePlaybackToken(token);
       if (!state) return silent();
-      const next = await following(userId, state, false);
+      const next = await following(userId, state, false, false, token);
       if (!next) return silent();
       return play(userId, next.state, next.track, "ENQUEUE", { previousToken: token });
     }
@@ -259,7 +297,7 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
         const offset = Math.max(0, Number(envelope.request?.currentPlaybackState?.offsetInMilliseconds ?? envelope.context?.AudioPlayer?.offsetInMilliseconds) || 0);
         if (current) return play(userId, retriedState(state), current, "REPLACE_ALL", { offset });
       }
-      const next = await following(userId, state, false, true);
+      const next = await following(userId, state, false, true, token);
       if (!next) return silent([stopDirective]);
       return play(userId, next.state, next.track, "REPLACE_ALL");
     }
