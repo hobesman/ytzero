@@ -9,6 +9,7 @@ import { registerAlexaRoomRoutes } from "../routes/alexaRoomRoutes";
 import type { AlexaConfig } from "./alexaConfig";
 import { decodePlaybackToken, encodePlaybackToken } from "./alexaPlayback";
 import { createAlexaRoomStore, type AlexaRoomStore } from "./alexaRooms";
+import { NOW_PLAYING_OVERRUN_MS } from "./alexaNowPlaying";
 import { createAlexaRoomSettings, type AlexaRoomSettings } from "./alexaRoomSettings";
 import {
   alexaInvocations, createHomeAssistantClient, homeAssistantConfig, homeAssistantReport, SPEAKER_GROUPS_TEMPLATE, type HomeAssistantState,
@@ -317,6 +318,32 @@ describe("room controls through home assistant", () => {
     ha.states.set(ENTITY, { ...ha.states.get(ENTITY)!, attributes: { media_title: "Amazon Song", media_artist: "Someone", last_called: true } });
     const kitchen = (await call("GET", "/alexa/rooms")).body.rooms[0];
     expect(kitchen.current).toMatchObject({ origin: "home-assistant", title: "Amazon Song", state: "playing" });
+  });
+
+  test("a song Alexa never reported ending stops holding the screen once well past its end", async () => {
+    await setEntity();
+    await rooms.setRoom(1, "music", KITCHEN, "Kitchen", clock);
+    // As a retried PlaybackFailed left it: started, then nothing more from Alexa, no stop and no finish.
+    const started = clock;
+    const at = new Date(started).toISOString();
+    await rooms.saveNowPlaying(1, "music", KITCHEN, {
+      token: "yz1.stuck", videoId: id(9), title: "Fly Me To The Moon", artist: "Frank Sinatra", art: "", durationMs: 148_000,
+      state: "playing", offsetMs: 0, startedAt: at, nextToken: null, updatedAt: at,
+    });
+    // Amazon Music takes the Echo over.
+    ha.states.set(ENTITY, { entity_id: ENTITY, state: "playing", last_changed: at, attributes: { media_title: "Amazon Song", media_artist: "Someone", last_called: true } });
+
+    // Within the song and the allowance after it, ours still counts: a stall or a slow next song looks the same.
+    clock = started + 148_000 + NOW_PLAYING_OVERRUN_MS;
+    let kitchen = (await call("GET", "/alexa/rooms")).body.rooms[0];
+    expect(kitchen.current).toMatchObject({ origin: "music", title: "Fly Me To The Moon", state: "playing" });
+
+    // Past that, the song is taken as having finished when it should have, and the screen shows what the Echo plays.
+    clock += 1000;
+    kitchen = (await call("GET", "/alexa/rooms")).body.rooms[0];
+    expect(kitchen.nowPlaying).toMatchObject({ state: "finished", positionMs: 148_000, updatedAt: new Date(started + 148_000).toISOString() });
+    expect(kitchen.current).toMatchObject({ origin: "home-assistant", title: "Amazon Song", state: "playing" });
+    expect((await call("GET", "/alexa/devices")).body.devices[0].nowPlaying).toMatchObject({ state: "finished" });
   });
 
   test("queues songs for a room, starts them in one call, and runs into a station after", async () => {
