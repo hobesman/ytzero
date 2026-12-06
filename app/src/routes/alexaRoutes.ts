@@ -167,8 +167,9 @@ export function createAlexaRouter(dependencies: AlexaRouteDependencies = {}): Ho
       .catch(() => {});
   };
 
-  let musicSkill: Handler | null = null;
-  const musicSkillFor = (settings: AlexaConfig): Handler => {
+  let musicSkill: (Handler & { chooseFor?: (userId: number, token: string) => void }) | null = null;
+  const nextPicks = dependencies.skill?.nextPicks ?? alexaNextPicks;
+  const musicSkillFor = (settings: AlexaConfig): Handler & { chooseFor?: (userId: number, token: string) => void } => {
     if (musicSkill) return musicSkill;
     const client = musicClientFor();
     const pages = createMusicPages(client);
@@ -184,7 +185,7 @@ export function createAlexaRouter(dependencies: AlexaRouteDependencies = {}): Ho
       findTrack: dependencies.skill?.findTrack,
       saveTracks: dependencies.skill?.saveTracks,
       queues: dependencies.skill?.queues ?? queues,
-      nextPicks: dependencies.skill?.nextPicks ?? alexaNextPicks,
+      nextPicks,
       albumArt,
       findGenre: dependencies.skill?.findGenre ?? ((userId, spoken) => findGenrePlaylist({ genres: pages.genres, genre: pages.genre, searchPlaylists: client.searchPlaylists }, userId, spoken)),
     });
@@ -229,6 +230,11 @@ export function createAlexaRouter(dependencies: AlexaRouteDependencies = {}): Ho
     const settings = config();
     return "disabled" in settings ? null : settings;
   };
+  // Up next on the room page asks for a choice a song never got, such as one playing across a restart.
+  nextPicks.setChooser((userId, token) => {
+    const settings = enabled();
+    if (settings) musicSkillFor(settings).chooseFor?.(userId, token);
+  });
   const books = createAlexaBookRoutes({ ...dependencies.books, enabled, rooms: tracking.rooms, isChild, now });
   const movies = createAlexaMovieRoutes({ ...dependencies.movies, enabled, rooms: tracking.rooms, isChild, now });
 
