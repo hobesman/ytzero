@@ -301,6 +301,24 @@ describe("room controls through home assistant", () => {
     expect(kitchen.current).toMatchObject({ origin: "home-assistant", title: "Amazon Song", state: "playing" });
   });
 
+  test("Amazon Music asked for by voice over our song shows, though Home Assistant's state never changed", async () => {
+    await setEntity();
+    await rooms.setRoom(1, "music", KITCHEN, "Kitchen", clock);
+    // Our song plays; Home Assistant has called the Echo "playing" since it started.
+    ha.states.set(ENTITY, { entity_id: ENTITY, state: "playing", last_changed: new Date(clock).toISOString(), attributes: { last_called: true } });
+    clock += 1000;
+    const played = await say(KITCHEN, "PlayMixIntent");
+    const token = played.response.directives[0].audioItem.stream.token;
+    await startPlaying(token);
+
+    // "Alexa, play … on Amazon Music": our skill stops, the Echo plays on, still "playing" to Home Assistant.
+    clock += 60_000;
+    await send(KITCHEN, { type: "AudioPlayer.PlaybackStopped", token, offsetInMilliseconds: 60_000 });
+    ha.states.set(ENTITY, { ...ha.states.get(ENTITY)!, attributes: { media_title: "Amazon Song", media_artist: "Someone", last_called: true } });
+    const kitchen = (await call("GET", "/alexa/rooms")).body.rooms[0];
+    expect(kitchen.current).toMatchObject({ origin: "home-assistant", title: "Amazon Song", state: "playing" });
+  });
+
   test("queues songs for a room, starts them in one call, and runs into a station after", async () => {
     await setEntity();
     await rooms.setRoom(1, "music", KITCHEN, "Kitchen", clock);

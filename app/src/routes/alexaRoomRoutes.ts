@@ -93,8 +93,11 @@ const publicDevice = (device: AlexaDevice, now: number) => ({
  * What the room's screen should show: our skills' record while it plays, else
  * what Home Assistant sees (Amazon Music, say), else our last record. Home
  * Assistant keeps reporting the last Amazon song, paused, after our skill takes
- * over, so it counts only when it changed after our record did: otherwise the
- * gap between two of our songs would show that old song.
+ * over, so a paused report counts only when it changed after our record did:
+ * otherwise the gap between two of our songs would show that old song. A
+ * playing one always counts: an Echo that goes straight from our song to an
+ * Amazon one ("Alexa, play … on Amazon Music") stays "playing" throughout, so
+ * Home Assistant's last_changed never moves past our record.
  */
 function roomCurrent(
   ours: (ReturnType<typeof publicNowPlaying> & { book?: BookNowPlaying | null }) | null, seen: HomeAssistantReport | null,
@@ -105,7 +108,7 @@ function roomCurrent(
   const progress = book?.chapterDurationMs != null ? { durationMs: book.chapterDurationMs, positionMs: book.chapterPositionMs } : { durationMs: ours?.durationMs ?? null, positionMs: ours?.positionMs ?? null };
   const fromOurs = ours && { origin: ours.skill, videoId: ours.videoId, state: ours.state, title: ours.title, artist: ours.artist, art: ours.art, ...progress, source: null, ...(book ? { book } : {}) };
   if (ours?.state === "playing") return fromOurs;
-  const stale = ours && seen?.changedAt && Date.parse(seen.changedAt) < Date.parse(ours.updatedAt);
+  const stale = ours && seen?.state !== "playing" && seen?.changedAt && Date.parse(seen.changedAt) < Date.parse(ours.updatedAt);
   if (seen && homeAssistantSeesMedia(seen) && !stale) {
     // The YouTube Music track the song was matched to, once the Echo watcher or a tap on the cover has found one.
     const videoId = seen.title && seen.artist ? matched(seen.artist, seen.title) : null;
