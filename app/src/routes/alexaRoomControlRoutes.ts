@@ -6,6 +6,7 @@ import {
 } from "../alexa/alexaRoomControl";
 import { normalizeRoomName, type AlexaRoomStore } from "../alexa/alexaRooms";
 import { cleanVideoIds, type AlexaRoomQueue, type AlexaRoomSettings } from "../alexa/alexaRoomSettings";
+import { readAlexaTimers, withRooms } from "../alexa/alexaTimers";
 import { parseRoomVideoRequest, playRoomVideo, type RoomVideoLookup } from "../alexa/alexaRoomVideo";
 import { alexaVideo, followedChannels, playlistVideos } from "../alexa/alexaVideoCatalog";
 import {
@@ -151,6 +152,18 @@ export function registerAlexaRoomControlRoutes(api: Hono<ApiEnvironment>, depend
           state: state.state, alexa: isAlexaMediaPlayer(state), group: groups.has(state.entity_id),
         })).sort((a, b) => (a.name ?? a.entity).localeCompare(b.name ?? b.entity)),
       });
+    } catch (error) {
+      return failure(context, error);
+    }
+  });
+
+  // Every Alexa timer running on the account, with the room each belongs to, for a tablet's clock.
+  api.get("/alexa/timers", async (context) => {
+    const client = homeAssistant();
+    if ("disabled" in client) return context.json({ enabled: false, reason: client.disabled, timers: [] });
+    try {
+      const entities = await settings.entities(currentUserId(context));
+      return context.json({ enabled: true, serverTime: new Date(now()).toISOString(), timers: withRooms(await readAlexaTimers(client, now()), entities) });
     } catch (error) {
       return failure(context, error);
     }

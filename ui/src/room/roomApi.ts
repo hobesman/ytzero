@@ -105,6 +105,35 @@ export type HomeAssistantPlayers = {
 
 export type RoomPairResult = { room: string; entity: string; paired: AlexaSkill[]; failed: { skill: AlexaSkill; reason: string }[] };
 
+/** Counting down, held, or gone off in the last half hour. */
+export type RoomTimerStatus = "running" | "paused" | "ended";
+
+/**
+ * One Alexa timer on the account, as `GET /api/alexa/timers` reports it, by way
+ * of Home Assistant's Alexa Media Player.
+ */
+export type RoomTimer = {
+  id: string;
+  /** The Echo's entity, and the name Home Assistant gives it ("Kitchen Dot"). */
+  entity: string | null;
+  device: string | null;
+  /** The room that owns the Echo, when one does. */
+  room: string | null;
+  /** The name it was set with ("Cookie"), or null when it was set without one. */
+  label: string | null;
+  status: RoomTimerStatus;
+  /** What it was set for, so a screen can show how far through it is. */
+  durationMs: number | null;
+  /** When it fires, in epoch milliseconds: a screen counts down to this on its own clock. */
+  triggerTime: number | null;
+  /** What is left on a paused timer; null otherwise. */
+  pausedMs: number | null;
+  /** When it went off, for a timer that has. */
+  endedAt: number | null;
+};
+
+export type RoomTimers = { enabled: boolean; reason?: string; serverTime?: string; timers: RoomTimer[] };
+
 /** A book from Audiobookshelf in a list. Seconds. */
 export type RoomBookSummary = {
   id: string; libraryId: string; title: string; author: string; seriesName: string | null; duration: number; numChapters: number;
@@ -187,6 +216,8 @@ export const roomApi = {
   replayQueue: (name: string) => http<{ via: string }>(`${room(name)}/queue/play`, send("POST")),
   playVideo: (name: string, request: RoomVideoRequest) => http<{ via: string }>(`${room(name)}/video`, send("POST", request)),
   homeAssistant: (all = false) => http<HomeAssistantPlayers>(`/alexa/home-assistant${all ? "?all=1" : ""}`),
+  /** Every Alexa timer running on the account, each with the room it belongs to. */
+  timers: () => http<RoomTimers>("/alexa/timers"),
   setEntity: (name: string, entity: string | null) => http<{ room: string; entity: string | null }>(`${room(name)}/entity`, send("PUT", { entity })),
   pair: (name: string) => http<RoomPairResult>(`${room(name)}/pair`, send("POST")),
   /** Keeps a wall tablet signed in: extends this browser's session by another full lifetime. */
