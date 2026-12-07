@@ -148,7 +148,7 @@ export default function RoomPage() {
             {openPlaying.notice ? <Alert variant="warning" role="status" className="room-tab__failure">{openPlaying.notice}</Alert> : null}
             {tab === "music" ? <RoomMusicTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command}
               playingKey={room?.current ? `${room.current.title ?? ""}|${room.current.artist ?? ""}` : ""} current={room?.current ?? null} />
-              : tab === "videos" ? <RoomVideoTab roomName={room?.room ?? roomName} onCommand={command} />
+              : tab === "videos" ? <RoomVideoTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command} />
               : tab === "plex" ? <RoomPlexTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command} current={room?.current ?? null} />
               : <RoomBooksTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command} current={room?.current ?? null} />}
           </div>

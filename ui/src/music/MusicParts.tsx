@@ -144,11 +144,13 @@ export function MusicTrackMenu({ track, onRemove }: { track: MusicTrack; onRemov
 }
 
 /** The heading of an album, artist, genre or playlist page. */
-export function MusicDetailHeader({ art, round, poster, title, detail, children }: { art?: string | null; round?: boolean; poster?: boolean; title: string; detail?: string; children?: ReactNode }) {
+export function MusicDetailHeader({ art, round, poster, title, detail, onBack, children }: { art?: string | null; round?: boolean; poster?: boolean; title: string; detail?: string; onBack?: () => void; children?: ReactNode }) {
   const navigate = useNavigate();
   const { t } = useI18n();
+  // Back is the browser's history unless the page says where back is: a wall tablet
+  // opened straight at a detail page has no history to go back through.
   return <div className="music-detail">
-    <IconButton variant="ghost" className="music-detail__back" label={t("musicBack")} icon={<ArrowLeft />} onClick={() => navigate(-1)} />
+    <IconButton variant="ghost" className="music-detail__back" label={t("musicBack")} icon={<ArrowLeft />} onClick={onBack ?? (() => navigate(-1))} />
     {art !== undefined ? <MusicArtwork url={art} size={poster ? 120 : 160} round={round} poster={poster} /> : null}
     <div className="music-detail__copy">
       <h2 className="music-detail__title">{title}</h2>
