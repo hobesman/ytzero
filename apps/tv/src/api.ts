@@ -428,6 +428,11 @@ export class YtZeroApi {
     return this.timedRequest("/playback/adjacent", { method: "POST", body: JSON.stringify({ video_id: id, direction, context, relative }) });
   }
 
+  /** The run this video's source will play after it, in play order. */
+  playbackUpcoming(id: string, direction: "oldest" | "newest", context: import("./playbackQueue").PlaybackQueueContext, limit: number): Promise<{ videos: Video[] }> {
+    return this.timedRequest("/playback/upcoming", { method: "POST", body: JSON.stringify({ video_id: id, direction, context, limit }) });
+  }
+
   playbackRestriction(): Promise<{ locked: boolean; is_child: boolean }> {
     return this.timedRequest("/child/status", {}, 6000);
   }

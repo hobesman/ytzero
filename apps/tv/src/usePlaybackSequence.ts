@@ -9,7 +9,7 @@ export function usePlaybackSequence(api: YtZeroApi, video: Video, source: Playba
   const context = useMemo(() => effectiveQueue(video.video_id, source ?? video.playback_context ?? null, items), [video.video_id, video.playback_context, source, items]);
   const [adjacent, setAdjacent] = useState<{ key: string; next: Video | null; previous: Video | null; failed: boolean } | null>(null);
   const settingsPending = context?.kind !== "session" && settings === undefined;
-  const direction = context?.kind === "session" || settings?.feed_autoplay_direction === "newest" ? "newest" : "oldest";
+  const direction: "oldest" | "newest" = context?.kind === "session" || settings?.feed_autoplay_direction === "newest" ? "newest" : "oldest";
   const key = JSON.stringify([video.video_id, context, direction]);
   useEffect(() => {
     if (!context || settingsPending) return;
@@ -34,5 +34,5 @@ export function usePlaybackSequence(api: YtZeroApi, video: Video, source: Playba
     }
     return [previous, video, next].filter((item): item is Video => item !== null);
   }, [context, items, next, previous, video]);
-  return { context, next, previous, queueVideos, loading: Boolean(context && (settingsPending || adjacent?.key !== key)), failed: !settingsPending && adjacent?.key === key && adjacent.failed };
+  return { context, direction, next, previous, queueVideos, loading: Boolean(context && (settingsPending || adjacent?.key !== key)), failed: !settingsPending && adjacent?.key === key && adjacent.failed };
 }
