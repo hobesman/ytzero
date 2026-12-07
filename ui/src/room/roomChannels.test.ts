@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { Channel } from "../api";
-import { channelName, followedChannels, matchChannels, roomChannelTab } from "./roomChannels";
+import type { Channel, ChannelSearchResult } from "../api";
+import { channelName, followedChannels, matchChannels, roomChannelResults, roomChannelTab } from "./roomChannels";
 
 const channel = (id: string, fields: Partial<Channel> = {}): Channel => ({
   channel_id: id, title: `Channel ${id}`, url: `https://youtube.com/${id}`, thumbnail: "", tags: [], ...fields,
@@ -118,5 +118,60 @@ describe("the path of a channel in the room", () => {
 
   test("escapes an id that would break the address", () => {
     expect(roomChannelTab("a/b?c")).toBe("videos/channel/a%2Fb%3Fc");
+  });
+});
+
+describe("the channels a search in the room lists", () => {
+  const youtube = (channelId: string, title: string, fields: Partial<ChannelSearchResult> = {}): ChannelSearchResult => ({
+    channelId, title, thumbnail: `https://yt3.example/${channelId}`, handle: `@${channelId}`, subscriberCount: "1.2M", videoCount: "300", ...fields,
+  });
+  const followed = [
+    channel("tom", { title: "Tom Scott", latest_video_at: "2026-01-01T00:00:00Z" }),
+    channel("sci", { title: "SciShow", custom_title: "Science", latest_video_at: "2025-01-01T00:00:00Z" }),
+    channel("gone", { title: "Tom's Old Channel", followed: 0 }),
+  ];
+
+  test("lists the followed matches first, then YouTube's channels the profile doesn't follow", () => {
+    const items = roomChannelResults(followed, "tom", [youtube("tomb", "Tomb Raider Fans"), youtube("tomo", "Tomo Cooks")]);
+    expect(items.map((item) => [item.channelId, item.subscribed])).toEqual([["tom", true], ["tomb", false], ["tomo", false]]);
+  });
+
+  test("shows the followed matches before YouTube has answered", () => {
+    expect(roomChannelResults(followed, "tom", null).map((item) => item.channelId)).toEqual(["tom"]);
+  });
+
+  test("lists a followed channel once when YouTube finds it too", () => {
+    const items = roomChannelResults(followed, "tom", [youtube("tom", "Tom Scott"), youtube("tomb", "Tomb Raider Fans")]);
+    expect(items.map((item) => item.channelId)).toEqual(["tom", "tomb"]);
+  });
+
+  test("lists a followed channel YouTube found under another name as followed, by the name given it here", () => {
+    const items = roomChannelResults(followed, "scishow official", [youtube("sci", "SciShow Official")]);
+    expect(items).toEqual([{ channelId: "sci", name: "Science", thumbnail: "", subscribed: true }]);
+  });
+
+  test("lists a channel the profile has unfollowed as not followed", () => {
+    const items = roomChannelResults(followed, "old channel", [youtube("gone", "Tom's Old Channel")]);
+    expect(items.map((item) => [item.channelId, item.subscribed])).toEqual([["gone", false]]);
+  });
+
+  test("keeps YouTube's own figures for a channel the profile doesn't follow", () => {
+    const [item] = roomChannelResults([], "veritasium", [youtube("ver", " Veritasium ", { handle: "@veritasium", subscriberCount: "17M" })]);
+    expect(item).toEqual({ channelId: "ver", name: "Veritasium", thumbnail: "https://yt3.example/ver", subscribed: false, handle: "@veritasium", subscriberCount: "17M" });
+  });
+
+  test("leaves out figures YouTube didn't give", () => {
+    const [item] = roomChannelResults([], "quiet", [youtube("q", "Quiet", { handle: "", subscriberCount: "" })]);
+    expect([item!.handle, item!.subscriberCount]).toEqual([undefined, undefined]);
+  });
+
+  test("takes only a few of YouTube's channels, so the videos stay in view", () => {
+    const many = Array.from({ length: 9 }, (_, index) => youtube(`c${index}`, `Cooking ${index}`));
+    expect(roomChannelResults([], "cooking", many).length).toBe(4);
+    expect(roomChannelResults([], "cooking", many, { youtube: 2 }).length).toBe(2);
+  });
+
+  test("skips a YouTube result with no channel id", () => {
+    expect(roomChannelResults([], "x", [youtube("", "Nothing")])).toEqual([]);
   });
 });
