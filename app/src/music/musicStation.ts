@@ -15,8 +15,11 @@ export type StationSeed =
   | { kind: "album"; browseId: string; startAt?: string }
   /** The artist's own songs, shuffled, then a station like them; `radio` mixes in similar artists from the start. */
   | { kind: "artist"; artistId: string; radio?: true }
-  /** A playlist's songs, shuffled, then a station like the last one kept. */
-  | { kind: "playlist"; playlistId: string };
+  /**
+   * A playlist's songs, shuffled, then a station like the last one kept. `inOrder` first plays
+   * them in the playlist's own order from `startAt` (its first song when absent).
+   */
+  | { kind: "playlist"; playlistId: string; inOrder?: true; startAt?: string };
 
 const ALBUM_TRACK_LIMIT = 200;
 
@@ -37,7 +40,7 @@ function shuffled<T>(items: readonly T[], random = Math.random): T[] {
 }
 
 export function parseStationSeed(value: unknown): StationSeed | null {
-  const seed = value as { kind?: unknown; videoId?: unknown; browseId?: unknown; startAt?: unknown; artistId?: unknown; radio?: unknown; playlistId?: unknown } | null;
+  const seed = value as { kind?: unknown; videoId?: unknown; browseId?: unknown; startAt?: unknown; artistId?: unknown; radio?: unknown; playlistId?: unknown; inOrder?: unknown } | null;
   if (seed?.kind === "liked" || seed?.kind === "mix") return { kind: seed.kind };
   if (seed?.kind === "track" && typeof seed.videoId === "string" && VIDEO_ID.test(seed.videoId)) {
     return { kind: "track", videoId: seed.videoId };
@@ -50,7 +53,9 @@ export function parseStationSeed(value: unknown): StationSeed | null {
     return seed.radio === true ? { kind: "artist", artistId: seed.artistId, radio: true } : { kind: "artist", artistId: seed.artistId };
   }
   if (seed?.kind === "playlist" && typeof seed.playlistId === "string" && PLAYLIST_ID.test(seed.playlistId)) {
-    return { kind: "playlist", playlistId: seed.playlistId };
+    if (seed.inOrder !== true) return { kind: "playlist", playlistId: seed.playlistId };
+    if (seed.startAt == null) return { kind: "playlist", playlistId: seed.playlistId, inOrder: true };
+    return typeof seed.startAt === "string" && VIDEO_ID.test(seed.startAt) ? { kind: "playlist", playlistId: seed.playlistId, inOrder: true, startAt: seed.startAt } : null;
   }
   return null;
 }
@@ -147,6 +152,11 @@ export function createMusicStations(client: YouTubeMusicClient, pages: MusicPage
     } else if (seed.kind === "playlist") {
       const page = await pages.playlist(userId, seed.playlistId);
       if (!page?.tracks.length) throw new Error("playlist unavailable");
+      // In order, the first call is the playlist itself from `startAt`; the rest then follows shuffled.
+      if (seed.inOrder && !servedIds.length) {
+        const start = Math.max(0, page.tracks.findIndex((track) => track.videoId === seed.startAt));
+        return page.tracks.slice(start, start + ALBUM_TRACK_LIMIT);
+      }
       // A shuffled playlist, so a genre doesn't open with the same song every time.
       const unplayed = shuffled(page.tracks.filter((track) => !servedIds.includes(track.videoId)));
       sources.push(unplayed);

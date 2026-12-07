@@ -43,7 +43,8 @@ export type MusicSeed =
   | { kind: "album"; browseId: string; startAt?: string }
   /** Only the artist's songs until they run out; `radio` mixes in similar artists from the start. */
   | { kind: "artist"; artistId: string; radio?: true }
-  | { kind: "playlist"; playlistId: string };
+  /** Shuffled; `inOrder` plays the playlist's own order from `startAt` first. */
+  | { kind: "playlist"; playlistId: string; inOrder?: true; startAt?: string };
 
 export type MusicEndReason = "completed" | "skipped" | "stopped";
 export type MusicPlay = {

@@ -230,6 +230,7 @@ function PlaylistView() {
   if (page.failed && !playlist) return <MusicNote text={t("musicPageFailed")} onRetry={page.retry} />;
   if (!playlist) return null;
   const seed: MusicSeed = { kind: "playlist", playlistId: playlist.playlistId };
+  const inOrder = (startAt?: string): MusicSeed => ({ ...seed, inOrder: true, startAt });
   const toggleSaved = () => {
     const saved = !playlist.saved;
     page.setData({ ...playlist, saved });
@@ -237,12 +238,14 @@ function PlaylistView() {
   };
   return <>
     <MusicDetailHeader art={playlist.thumbnail} title={playlist.title} detail={playlist.subtitle}>
-      <Button variant="primary" leadingIcon={<Shuffle />} onClick={() => actions.play(seed, { from: playlist.title })}>{t("musicShuffle")}</Button>
+      <Button variant="primary" leadingIcon={<Play />} onClick={() => actions.play(inOrder(), { from: playlist.title })}>{t("musicPlay")}</Button>
+      <Button leadingIcon={<Shuffle />} onClick={() => actions.play(seed, { from: playlist.title })}>{t("musicShuffle")}</Button>
       <Button leadingIcon={<Heart fill={playlist.saved ? "currentColor" : "none"} />} onClick={toggleSaved}>{playlist.saved ? t("musicSaved") : t("musicSave")}</Button>
       <MusicAddAllToPlaylistButton tracks={playlist.tracks} />
     </MusicDetailHeader>
     {actions.failed ? <p className="music-error" role="alert">{t("musicStartFailed")}</p> : null}
-    <MusicTrackList tracks={playlist.tracks} playingId={actions.playingId} onPlay={actions.playTrack} />
+    <MusicTrackList tracks={playlist.tracks} playingId={actions.playingId}
+      onPlay={(track) => actions.play(inOrder(track.videoId), { from: playlist.title })} />
   </>;
 }
 
