@@ -14,13 +14,15 @@ import { PhoneVideoCard } from "./PhoneVideoCard";
 import { phoneColors, phoneType } from "./phoneTheme";
 
 type Props = {
-  api: YtZeroApi; video: Video; related: Video[]; showRelated: boolean; nextVideo: Video | null;
+  api: YtZeroApi; video: Video; related: Video[]; showRelated: boolean;
+  /** Up next: the next video, then the rest of the run as Show more reveals it. */
+  upNext: Video[]; upNextLoading: boolean; upNextFailed: boolean; canShowMoreUpNext: boolean; onShowMoreUpNext: () => void;
   loading: boolean; loadError: boolean; saveFailed: boolean; playing: boolean; startAt: number;
   queued: boolean; canQueue: boolean; queueFull: boolean;
   language: Language; t: Translate; playbackTime: (seconds: number) => string;
   onRetry: () => void; onPlay: (position: number) => void; onToggleQueue: () => void;
-  onOpenNext: () => void; onOpenRelated: (video: Video) => void; onOpenChannel?: () => void;
-  onMore: () => void; onRelatedLongPress: (video: Video) => void;
+  onOpenUpNext: (video: Video) => void; onOpenRelated: (video: Video) => void; onOpenChannel?: () => void;
+  onMore: () => void; onRelatedLongPress: (video: Video) => void; onUpNextLongPress: (video: Video) => void;
   /** Comments, or null when the profile hides them. */
   comments: { list: VideoComment[] | null; loading: boolean; error: boolean; onLoad: () => void } | null;
   /** The video fills the page, with the system bars hidden. */
@@ -35,7 +37,7 @@ type Props = {
  * and related videos scrolling below.
  */
 export function PhoneWatchBody(props: Props) {
-  const { api, video, related, showRelated, nextVideo, loading, loadError, saveFailed, playing, startAt, queued, canQueue, queueFull, language, t, fullscreen } = props;
+  const { api, video, related, showRelated, upNext, loading, loadError, saveFailed, playing, startAt, queued, canQueue, queueFull, language, t, fullscreen } = props;
   const [expanded, setExpanded] = useState(false);
   const metadata = useMemo(() => formatVideoCardMetadata(video, language, t("views")), [language, t, video]);
   const duration = formatVideoDuration(video.duration);
@@ -86,10 +88,16 @@ export function PhoneWatchBody(props: Props) {
         <Text numberOfLines={expanded ? undefined : 3} style={styles.descriptionText}>{video.description}</Text>
       </Pressable> : null}
       {props.comments ? <PhoneComments api={api} comments={props.comments.list} loading={props.comments.loading} error={props.comments.error} t={t} onLoad={props.comments.onLoad} /> : null}
-      {nextVideo ? <>
+      {upNext.length > 0 ? <>
         <Text style={styles.section}>{t("upNext")}</Text>
-        <PhoneVideoCard video={nextVideo} language={language} t={t} onPress={props.onOpenNext}
-          thumbnail={source(nextVideo.thumbnail)!} channelAvatar={source(nextVideo.channel_thumbnail)} />
+        {upNext.map((item) => <PhoneVideoCard key={item.video_id} video={item} language={language} t={t}
+          onPress={props.onOpenUpNext} onLongPress={props.onUpNextLongPress}
+          thumbnail={source(item.thumbnail)!} channelAvatar={source(item.channel_thumbnail)} />)}
+        {props.upNextFailed ? <Text style={styles.error}>{t("queueLoadError")}</Text> : null}
+        {props.canShowMoreUpNext ? <View style={styles.sectionAction}>
+          <PhoneChip label={t("loadMore")} disabled={props.upNextLoading} onPress={props.onShowMoreUpNext} />
+          {props.upNextLoading ? <ActivityIndicator color={phoneColors.textMuted} /> : null}
+        </View> : null}
       </> : null}
       {showRelated && related.length > 0 ? <>
         <Text style={styles.section}>{t("relatedVideos")}</Text>
@@ -124,4 +132,5 @@ const styles = StyleSheet.create({
   description: { margin: 16, marginBottom: 4, padding: 12, borderRadius: 12, backgroundColor: phoneColors.surface },
   descriptionText: { ...phoneType.body, color: phoneColors.text },
   section: { ...phoneType.section, color: phoneColors.text, paddingHorizontal: 16, paddingTop: 20, paddingBottom: 10 },
+  sectionAction: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingTop: 4 },
 });
