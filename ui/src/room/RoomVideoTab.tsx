@@ -1,7 +1,7 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Play, X } from "lucide-react";
-import { api, type Channel, type SearchResult, type Video } from "../api";
+import { api, type ChannelSearchResult, type SearchResult, type Video } from "../api";
 import { useI18n } from "../i18n";
 import { videoThumbnail } from "../img";
 import { Alert, Button, EmptyState, List, ListRow, MenuLoading, SectionHeader } from "../components/ui";
@@ -14,7 +14,7 @@ import { roomArtSource, roomPath } from "./roomState";
 import { RoomPlaylistShelf, RoomPlaylistVideos } from "./RoomPlaylists";
 import { RoomChannelResults, RoomChannelShelf } from "./RoomChannelShelf";
 import { RoomChannelView } from "./RoomChannelView";
-import { followedChannels, matchChannels, roomChannelTab } from "./roomChannels";
+import { followedChannels, roomChannelResults, roomChannelTab } from "./roomChannels";
 
 /** How many of the room's recent videos the tab lists. */
 const RECENT_HERE = 8;
@@ -44,14 +44,17 @@ const searchPlayable = (result: SearchResult) => /\d/.test(result.duration ?? ""
  * any library video does; one YT Zero doesn't have is asked for by its title
  * and channel, which the skill finds with its own YouTube search.
  */
-function VideoSearchResults({ query, roomName, onPlay, onClear, onOpenPlaylist, onPlayPlaylist }: {
+function VideoSearchResults({ query, roomName, onPlay, onClear, onOpenPlaylist, onPlayPlaylist, channels }: {
   query: string; roomName: string; onPlay: (result: SearchResult) => void; onClear: () => void;
   onOpenPlaylist: (playlistId: string) => void; onPlayPlaylist: (playlistId: string) => void;
+  /** The channels above the videos, given YouTube's channel results once they arrive (null until then). */
+  channels: (youtube: ChannelSearchResult[] | null) => ReactNode;
 }) {
   const { t } = useI18n();
   const answer = useMusicData(useCallback(() => api.youtubeSearch(query), [query]));
   const results = { ...answer, data: answer.data ? answer.data.results.filter(searchPlayable).slice(0, 20) : null };
   return <>
+  {channels(answer.data?.channels ?? null)}
   <section className="music-shelf">
     <SectionHeader title={t("roomVideoResults", { query })} level={2}
       actions={<Button size="lg" variant="ghost" leadingIcon={<X />} onClick={onClear}>{t("roomSearchClear")}</Button>} />
@@ -98,13 +101,13 @@ export function RoomVideoTab({ roomName, homeRoom, path, onCommand }: { roomName
     void onCommand(roomName, "play", () => roomApi.playVideo(roomName, request))
       .then((error) => { if (error) setFailure(t("roomCommandFailed", { room: roomName, error })); });
   };
-  const playVideo = (video: Video) => play({ kind: "video", videoId: video.video_id });
+  // The title and channel go too: a channel the profile doesn't follow can have a video the Echo's skill finds only by name.
+  const playVideo = (video: Video) => play({ kind: "video", videoId: video.video_id, title: video.title, channel: video.channel_title });
   const playPlaylist = (id: string) => play({ kind: "playlist", playlistId: id });
   const channelActions = {
-    roomName,
-    onOpen: (channel: Channel) => openChannel(channel.channel_id),
-    onLatest: (channel: Channel) => play({ kind: "latest", channelId: channel.channel_id }),
-    onShuffle: (channel: Channel) => play({ kind: "shuffle", channelId: channel.channel_id }),
+    onOpen: openChannel,
+    onLatest: (channelId: string) => play({ kind: "latest", channelId }),
+    onShuffle: (channelId: string) => play({ kind: "shuffle", channelId }),
   };
 
   const nothing = inProgress.data?.length === 0 && recent.data?.length === 0 && channels.data?.length === 0;
@@ -130,8 +133,8 @@ export function RoomVideoTab({ roomName, homeRoom, path, onCommand }: { roomName
   </div>;
   if (query) return <div className="room-videos">
     {header}
-    <RoomChannelResults channels={matchChannels(channels.data ?? [], query)} {...channelActions} />
     <VideoSearchResults query={query} roomName={roomName} onClear={() => navigate(tabPath)} onOpenPlaylist={openPlaylist} onPlayPlaylist={playPlaylist}
+      channels={(youtube) => <RoomChannelResults channels={roomChannelResults(channels.data ?? [], query, youtube)} {...channelActions} />}
       onPlay={(result) => play({ kind: "video", videoId: result.videoId, title: result.title, channel: result.channelTitle })} />
   </div>;
   return <div className="room-videos">

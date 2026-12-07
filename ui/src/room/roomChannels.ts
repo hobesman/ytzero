@@ -1,4 +1,4 @@
-import type { Channel } from "../api";
+import type { Channel, ChannelSearchResult } from "../api";
 
 /**
  * Which subscribed channels the room's Tube tab offers, and which of them a
@@ -66,6 +66,50 @@ export function matchChannels(channels: readonly Channel[], query: string, limit
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map((match) => match.channel);
+}
+
+/**
+ * A channel as a row in the room: one the profile follows, or one a YouTube
+ * search found that it doesn't. Only a followed channel can be asked of the
+ * Echo by name (its latest, a shuffle); any channel's videos play one by one.
+ */
+export type RoomChannelItem = {
+  channelId: string; name: string; thumbnail: string; subscribed: boolean;
+  /** YouTube's own figures, for a channel the profile doesn't follow. */
+  handle?: string; subscriberCount?: string;
+};
+
+export function subscribedItem(channel: Channel): RoomChannelItem {
+  return { channelId: channel.channel_id, name: channelName(channel), thumbnail: channel.thumbnail, subscribed: true };
+}
+
+/** How many channels YouTube's search may add after the profile's own. */
+export const YOUTUBE_CHANNELS_HERE = 4;
+
+/**
+ * The channels a search in the room lists: the followed ones it matches by
+ * name first, then the channels YouTube's search found, each once. YouTube
+ * finding a channel the profile follows lists it as followed, even when its
+ * name here doesn't match what was typed (a renamed channel, say).
+ */
+export function roomChannelResults(followed: readonly Channel[], query: string, youtube: readonly ChannelSearchResult[] | null,
+  limits: { followed?: number; youtube?: number } = {}): RoomChannelItem[] {
+  const items = matchChannels(followed, query, limits.followed).map(subscribedItem);
+  const seen = new Set(items.map((item) => item.channelId));
+  const byId = new Map(followedChannels(followed).map((channel) => [channel.channel_id, channel]));
+  let added = 0;
+  for (const result of youtube ?? []) {
+    if (added >= (limits.youtube ?? YOUTUBE_CHANNELS_HERE)) break;
+    if (!result.channelId || seen.has(result.channelId)) continue;
+    seen.add(result.channelId);
+    added++;
+    const known = byId.get(result.channelId);
+    items.push(known ? subscribedItem(known) : {
+      channelId: result.channelId, name: result.title.trim(), thumbnail: result.thumbnail, subscribed: false,
+      handle: result.handle || undefined, subscriberCount: result.subscriberCount || undefined,
+    });
+  }
+  return items;
 }
 
 /** The path, under the Tube tab, of a channel's videos in the room. */
