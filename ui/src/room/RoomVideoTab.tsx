@@ -1,20 +1,26 @@
 import { useCallback, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Play, Shuffle, Sparkles, X } from "lucide-react";
-import { api, type SearchResult, type Video } from "../api";
+import { Play, X } from "lucide-react";
+import { api, type Channel, type SearchResult, type Video } from "../api";
 import { useI18n } from "../i18n";
-import { img, videoThumbnail } from "../img";
+import { videoThumbnail } from "../img";
 import { Alert, Button, EmptyState, List, ListRow, MenuLoading, SectionHeader } from "../components/ui";
 import { useMusicData } from "../music/MusicParts";
 import { roomApi, type RoomVideoRequest } from "./roomApi";
 import type { RoomCommand } from "./useRoomState";
 import { RoomSearchBox } from "./RoomSearchBox";
 import { RoomRecentlyPlayed } from "./RoomQueueView";
-import { roomArtSource } from "./roomState";
+import { roomArtSource, roomPath } from "./roomState";
 import { RoomPlaylistShelf, RoomPlaylistVideos } from "./RoomPlaylists";
+import { RoomChannelResults, RoomChannelShelf } from "./RoomChannelShelf";
+import { RoomChannelView } from "./RoomChannelView";
+import { followedChannels, matchChannels, roomChannelTab } from "./roomChannels";
 
 /** How many of the room's recent videos the tab lists. */
 const RECENT_HERE = 8;
+
+/** How many subscribed channels the tab's own list offers before a search is needed. */
+const CHANNELS_HERE = 24;
 
 /** Audio can't be served for live, upcoming, private, unavailable or members-only videos, nor Shorts. */
 const playable = (video: Video) => video.is_short !== 1 && !video.is_private && !video.is_unavailable && !video.members_only
@@ -68,20 +74,24 @@ function VideoSearchResults({ query, roomName, onPlay, onClear, onOpenPlaylist, 
  * the Echo a request ("ask hoban tube to play the video … from …"), the way
  * someone would say it. Videos resume where the profile left off.
  */
-export function RoomVideoTab({ roomName, onCommand }: { roomName: string; onCommand: RoomCommand }) {
+export function RoomVideoTab({ roomName, homeRoom, path, onCommand }: { roomName: string; homeRoom: string; path: string[]; onCommand: RoomCommand }) {
   const { t } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
   const params = new URLSearchParams(location.search);
   const query = params.get("q")?.trim() ?? "";
   const playlistId = params.get("playlist") ?? "";
-  const search = (text: string) => navigate(`${location.pathname}?q=${encodeURIComponent(text)}`);
-  const openPlaylist = (id: string) => navigate(`${location.pathname}?q=${encodeURIComponent(query)}&playlist=${encodeURIComponent(id)}`);
+  // The tab's own address, which a channel view is opened from and goes back to: the
+  // search stays in the address so leaving a channel lands back on its results.
+  const tabPath = roomPath(homeRoom, "videos");
+  const withQuery = (base: string) => `${base}${query ? `?q=${encodeURIComponent(query)}` : ""}`;
+  const search = (text: string) => navigate(`${tabPath}${text ? `?q=${encodeURIComponent(text)}` : ""}`);
+  const openPlaylist = (id: string) => navigate(`${tabPath}?q=${encodeURIComponent(query)}&playlist=${encodeURIComponent(id)}`);
+  const openChannel = (channelId: string) => navigate(withQuery(roomPath(homeRoom, roomChannelTab(channelId))));
   const [failure, setFailure] = useState<string | null>(null);
   const inProgress = useMusicData(useCallback(() => api.inProgress().then((result) => result.videos.filter(playable).slice(0, 8)), []));
   const recent = useMusicData(useCallback(() => api.feed({ limit: 24, shorts: false }).then((result) => result.videos.filter(playable).slice(0, 16)), []));
-  const channels = useMusicData(useCallback(() => api.channels().then((result) => result.channels.filter((channel) => channel.followed !== 0)
-    .sort((a, b) => (b.latest_video_at ?? "").localeCompare(a.latest_video_at ?? "")).slice(0, 24)), []));
+  const channels = useMusicData(useCallback(() => api.channels().then((result) => followedChannels(result.channels)), []));
 
   const play = (request: RoomVideoRequest) => {
     setFailure(null);
@@ -90,6 +100,12 @@ export function RoomVideoTab({ roomName, onCommand }: { roomName: string; onComm
   };
   const playVideo = (video: Video) => play({ kind: "video", videoId: video.video_id });
   const playPlaylist = (id: string) => play({ kind: "playlist", playlistId: id });
+  const channelActions = {
+    roomName,
+    onOpen: (channel: Channel) => openChannel(channel.channel_id),
+    onLatest: (channel: Channel) => play({ kind: "latest", channelId: channel.channel_id }),
+    onShuffle: (channel: Channel) => play({ kind: "shuffle", channelId: channel.channel_id }),
+  };
 
   const nothing = inProgress.data?.length === 0 && recent.data?.length === 0 && channels.data?.length === 0;
   const header = <>
@@ -97,6 +113,15 @@ export function RoomVideoTab({ roomName, onCommand }: { roomName: string; onComm
     <p className="room-music__hint">{t("roomVideosHint")}</p>
     {failure ? <Alert variant="danger" role="alert" className="room-tab__failure">{failure}</Alert> : null}
   </>;
+  // RoomPage has already decoded each part of the address.
+  const channelId = path[0] === "channel" ? path[1] ?? "" : "";
+  if (channelId) return <div className="room-videos">
+    {header}
+    <RoomChannelView channelId={channelId} roomName={roomName} playable={playable} onBack={() => navigate(withQuery(tabPath))}
+      onShuffle={() => play({ kind: "shuffle", channelId })}>
+      {(videos) => <VideoRows videos={videos} roomName={roomName} onPlay={playVideo} />}
+    </RoomChannelView>
+  </div>;
   if (query && playlistId) return <div className="room-videos">
     {header}
     <RoomPlaylistVideos playlistId={playlistId} roomName={roomName} playable={playable} onBack={() => search(query)} onPlayAll={() => playPlaylist(playlistId)}>
@@ -105,7 +130,8 @@ export function RoomVideoTab({ roomName, onCommand }: { roomName: string; onComm
   </div>;
   if (query) return <div className="room-videos">
     {header}
-    <VideoSearchResults query={query} roomName={roomName} onClear={() => navigate(location.pathname)} onOpenPlaylist={openPlaylist} onPlayPlaylist={playPlaylist}
+    <RoomChannelResults channels={matchChannels(channels.data ?? [], query)} {...channelActions} />
+    <VideoSearchResults query={query} roomName={roomName} onClear={() => navigate(tabPath)} onOpenPlaylist={openPlaylist} onPlayPlaylist={playPlaylist}
       onPlay={(result) => play({ kind: "video", videoId: result.videoId, title: result.title, channel: result.channelTitle })} />
   </div>;
   return <div className="room-videos">
@@ -123,18 +149,7 @@ export function RoomVideoTab({ roomName, onCommand }: { roomName: string; onComm
           actions={<Button size="lg" variant="primary" leadingIcon={<Play />} onClick={() => play({ kind: "video", videoId: item.itemId })}>{t("roomPlayIn", { room: roomName })}</Button>} />)}
       </List>}
     </RoomRecentlyPlayed>
-    {channels.data?.length ? <section className="music-shelf">
-      <SectionHeader title={t("roomVideosChannels")} level={2} />
-      <List className="room-videos__list">
-        {channels.data.map((channel) => <ListRow key={channel.channel_id} className="room-videos__row"
-          media={<img className="room-videos__avatar" src={img(channel.thumbnail)} alt="" loading="lazy" />}
-          title={channel.custom_title || channel.title}
-          actions={<>
-            <Button size="lg" variant="primary" leadingIcon={<Sparkles />} onClick={() => play({ kind: "latest", channelId: channel.channel_id })}>{t("roomVideoLatest")}</Button>
-            <Button size="lg" leadingIcon={<Shuffle />} onClick={() => play({ kind: "shuffle", channelId: channel.channel_id })}>{t("roomVideoShuffle")}</Button>
-          </>} />)}
-      </List>
-    </section> : null}
+    <RoomChannelShelf channels={(channels.data ?? []).slice(0, CHANNELS_HERE)} {...channelActions} />
     {recent.data?.length ? <section className="music-shelf">
       <SectionHeader title={t("roomVideosRecent")} level={2} />
       <VideoRows videos={recent.data} roomName={roomName} onPlay={playVideo} />

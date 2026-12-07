@@ -10,4 +10,7 @@
 .ui-list-row--button { background: transparent; border: 0; color: var(--text); cursor: pointer; font: inherit; text-align: left; width: 100%; }
 .ui-list-row--button:hover { background: var(--surface-2); }
 .ui-list-row--button:focus-visible { border-radius: 8px; outline: 2px solid var(--accent); outline-offset: -2px; }
+.ui-list-row__open { align-items: center; background: transparent; border: 0; color: inherit; cursor: pointer; display: grid; font: inherit; gap: inherit; grid-column: 1 / span 2; grid-template-columns: auto minmax(0,1fr); min-width: 0; padding: 0; text-align: left; }
+.ui-list-row__open:hover .ui-list-row__title { color: var(--accent); }
+.ui-list-row__open:focus-visible { border-radius: 8px; outline: 2px solid var(--accent); outline-offset: 3px; }
 .ui-list-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
