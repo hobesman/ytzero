@@ -11,6 +11,13 @@ import { localeForLanguage } from "./uiLanguage";
 
 export type PlaybackDirection = "oldest" | "newest";
 
+/**
+ * The most videos ahead one upcoming-queue request may ask for. Clients page
+ * through the run a few at a time and re-ask with a larger limit, so this only
+ * bounds how far ahead a details page can ever look.
+ */
+export const UPCOMING_LIMIT = 50;
+
 export function nextFromOrder(ids: readonly string[], currentVideoId: string): string | null {
   const index = ids.indexOf(currentVideoId);
   if (index < 0) return null;
@@ -26,6 +33,20 @@ export function adjacentFromOrder(ids: readonly string[], currentVideoId: string
 
 type OrderedPlaybackKind = Exclude<PlaybackContext["kind"], "feed">;
 
+/**
+ * The whole run still to come in an explicitly ordered source, in play order:
+ * what follows the current video, or what precedes it reversed when the source
+ * is listed newest first and the viewer walks it towards the oldest.
+ */
+export function upcomingFromPlaybackOrder(ids: readonly string[], currentVideoId: string, kind: OrderedPlaybackKind, direction: PlaybackDirection, limit: number): string[] {
+  const index = ids.indexOf(currentVideoId);
+  if (index < 0 || limit <= 0) return [];
+  const ordered = kind === "user-playlist" || kind === "channel-playlist" || kind === "session" || direction === "newest"
+    ? ids.slice(index + 1)
+    : ids.slice(0, index).reverse();
+  return ordered.slice(0, limit);
+}
+
 export function adjacentFromPlaybackOrder(ids: readonly string[], currentVideoId: string, kind: OrderedPlaybackKind, direction: PlaybackDirection, relative: "next" | "previous" = "next"): string | null {
   if (kind === "user-playlist" || kind === "channel-playlist" || kind === "session") {
     if (relative === "next") return nextFromOrder(ids, currentVideoId);
@@ -35,11 +56,12 @@ export function adjacentFromPlaybackOrder(ids: readonly string[], currentVideoId
   return adjacentFromOrder(ids, currentVideoId, direction);
 }
 
-async function feedAdjacent(userId: number, currentVideoId: string, context: Extract<PlaybackContext, { kind: "feed" }>, direction: PlaybackDirection) {
+async function feedUpcoming(userId: number, currentVideoId: string, context: Extract<PlaybackContext, { kind: "feed" }>, direction: PlaybackDirection, limit: number): Promise<string[]> {
+  if (limit <= 0) return [];
   const sortColumn = feedSortSql(context.sort);
   const anchor = await database.prepare("SELECT video_id, published_at, created_at FROM videos WHERE video_id = ?").get(currentVideoId) as { video_id: string; published_at: string | null; created_at: string } | null;
   const anchorTime = context.sort === "arrival" ? anchor?.created_at : anchor?.published_at;
-  if (!anchor || !anchorTime) return null;
+  if (!anchor || !anchorTime) return [];
   const { where, params } = feedVisibilityWhere({ tags: context.tags.join(","), show_all: context.showAll ? "1" : undefined }, userId);
   where.push(shortsUiVisibilitySql(userId));
   const comparison = direction === "oldest" ? ">" : "<";
@@ -51,10 +73,10 @@ async function feedAdjacent(userId: number, currentVideoId: string, context: Ext
     AND CAST(uv.watch_position AS REAL) / uv.watch_duration < 0.92
   )`);
   const order = direction === "oldest" ? "ASC" : "DESC";
-  const row = await database.prepare(`SELECT v.video_id FROM videos v
+  const rows = await database.prepare(`SELECT v.video_id FROM videos v
     LEFT JOIN user_videos uv ON uv.video_id = v.video_id AND uv.user_id = ${userId}
-    WHERE ${where.join(" AND ")} ORDER BY ${sortColumn} ${order}, v.video_id ${order} LIMIT 1`).get(...params) as { video_id: string } | null;
-  return row?.video_id ?? null;
+    WHERE ${where.join(" AND ")} ORDER BY ${sortColumn} ${order}, v.video_id ${order} LIMIT ?`).all(...params, limit) as { video_id: string }[];
+  return rows.map((row) => row.video_id);
 }
 
 function durationSeconds(value: string | null): number | null {
@@ -122,7 +144,20 @@ async function orderedVideoIds(userId: number, context: Exclude<PlaybackContext,
 }
 
 export async function resolveAdjacentPlaybackVideoId(userId: number, currentVideoId: string, context: PlaybackContext, direction: PlaybackDirection, relative: "next" | "previous" = "next"): Promise<string | null> {
-  if (context.kind === "feed") return feedAdjacent(userId, currentVideoId, context, direction);
+  if (context.kind === "feed") return (await feedUpcoming(userId, currentVideoId, context, direction, 1))[0] ?? null;
   const ids = await orderedVideoIds(userId, context);
   return adjacentFromPlaybackOrder(ids, currentVideoId, context.kind, direction, relative);
+}
+
+/**
+ * What the viewer will actually see after this video, in play order: the same
+ * source order that drives autoplay, so a details page can show the run ahead
+ * instead of a single next video.
+ */
+export async function resolveUpcomingPlaybackVideoIds(userId: number, currentVideoId: string, context: PlaybackContext, direction: PlaybackDirection, limit: number): Promise<string[]> {
+  const wanted = Math.min(Math.max(0, Math.trunc(limit)), UPCOMING_LIMIT);
+  if (wanted === 0) return [];
+  if (context.kind === "feed") return feedUpcoming(userId, currentVideoId, context, direction, wanted);
+  const ids = await orderedVideoIds(userId, context);
+  return upcomingFromPlaybackOrder(ids, currentVideoId, context.kind, direction, wanted);
 }

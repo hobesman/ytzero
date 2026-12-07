@@ -14,6 +14,8 @@ import { PhoneWatchBody } from "../phone/PhoneWatchBody";
 import { TvPressable } from "../components/TvPressable";
 import { useSessionQueue } from "../SessionQueue";
 import { usePlaybackSequence } from "../usePlaybackSequence";
+import { useUpcomingQueue } from "../useUpcomingQueue";
+import { applyUpcomingChanges, upcomingList } from "../upcomingQueue";
 import { shouldAdvanceQueue, SESSION_QUEUE_LIMIT, type OpenVideo, type PlaybackQueueContext } from "../playbackQueue";
 import { playbackTime, resumePosition, type PlaybackResult } from "../playback";
 import { TvButton } from "../components/TvButton";
@@ -79,6 +81,8 @@ export function WatchScreen({ api, incognito, isChild, language, t, video: initi
   const { width, height } = useScreenSize();
   const [video, setVideo] = useState(preview);
   const [related, setRelated] = useState<Video[]>([]);
+  // What the long-press menu changed about a video listed under Up next.
+  const [upNextChanges, setUpNextChanges] = useState<Record<string, Video>>({});
   // `undefined` means that profile settings are still loading. Keep the
   // resolved value for the whole AVKit session instead of fetching it again
   // for every Short selected inside the native player.
@@ -93,6 +97,8 @@ export function WatchScreen({ api, incognito, isChild, language, t, video: initi
   const queue = useSessionQueue();
   const queued = queue.items.some((item) => item.video_id === video.video_id);
   const sequence = usePlaybackSequence(api, video, queueContext, settings);
+  // The phone details page lists the run ahead; the TV layout keeps its own queue sheet.
+  const upcoming = useUpcomingQueue({ api, video, context: sequence.context, direction: sequence.direction, next: sequence.next, enabled: phone });
   const [saveFailed, setSaveFailed] = useState(false);
   const alive = useRef(true);
   const requestVersion = useRef(0);
@@ -175,6 +181,7 @@ export function WatchScreen({ api, incognito, isChild, language, t, video: initi
     if (!detailsVisible || loadedDetailsId.current === preview.video_id) return;
     setVideo((current) => current.video_id === preview.video_id ? current : preview);
     setRelated([]);
+    setUpNextChanges({});
     setComments(null);
     setCommentsLoading(false);
     setCommentsError(false);
@@ -247,6 +254,14 @@ export function WatchScreen({ api, incognito, isChild, language, t, video: initi
   const openRelatedVideoActions = useCallback((relatedVideo: Video) => {
     onVideoLongPress(relatedVideo, applyRelatedVideoChange);
   }, [applyRelatedVideoChange, onVideoLongPress]);
+  const upNextVideos = useMemo(() => applyUpcomingChanges(upcomingList(sequence.next, upcoming.videos), upNextChanges),
+    [sequence.next, upNextChanges, upcoming.videos]);
+  const openUpNextVideo = useCallback((item: Video) => {
+    onOpenVideo(item, queueContext ?? video.playback_context ?? sequence.context ?? undefined, true);
+  }, [onOpenVideo, queueContext, sequence.context, video.playback_context]);
+  const openUpNextVideoActions = useCallback((item: Video) => {
+    onVideoLongPress(item, (updated) => setUpNextChanges((current) => ({ ...current, [updated.video_id]: updated })));
+  }, [onVideoLongPress]);
 
   const player = playingFrom !== null ? <TvNativePlayer api={api} video={video} startPosition={playingFrom} incognito={incognito} isChild={isChild} t={t} onClose={closePlayer}
     docked={playerDocked} onDock={onDockPlayer} onExpand={onExpandPlayer} queueVideos={sequence.queueVideos} nextVideo={sequence.next} previousVideo={sequence.previous} queueContext={queueContext ?? video.playback_context ?? sequence.context}
@@ -260,14 +275,16 @@ export function WatchScreen({ api, incognito, isChild, language, t, video: initi
     }}
     advanceOnEnd={shouldAdvanceQueue(sequence.context, settings?.feed_autoplay_enabled, settings?.feed_autoplay_behavior)} /> : null;
 
-  if (phone) return <PhoneWatchBody api={api} video={video} related={related} showRelated={showRelated} nextVideo={sequence.next}
+  if (phone) return <PhoneWatchBody api={api} video={video} related={related} showRelated={showRelated}
+    upNext={upNextVideos} upNextLoading={upcoming.loading} upNextFailed={upcoming.failed}
+    canShowMoreUpNext={upcoming.canShowMore} onShowMoreUpNext={upcoming.showMore}
     loading={loading} loadError={loadError} saveFailed={saveFailed} playing={playingFrom !== null} startAt={startAt}
     queued={queued} canQueue={canQueueTvVideo(video)} queueFull={queue.items.length >= SESSION_QUEUE_LIMIT}
     language={language} t={t} playbackTime={playbackTime} player={player} fullscreen={playerFullscreen && playingFrom !== null}
     onRetry={() => void load()} onPlay={setPlayingFrom} onToggleQueue={() => queued ? queue.remove(video.video_id) : queue.add(video)}
-    onOpenNext={() => onOpenVideo(sequence.next!, queueContext ?? video.playback_context ?? sequence.context ?? undefined, true)}
+    onOpenUpNext={openUpNextVideo}
     onOpenRelated={openRelatedVideo} onOpenChannel={video.channel_id && onOpenChannel ? () => onOpenChannel(video.channel_id!) : undefined}
-    onMore={openActions} onRelatedLongPress={openRelatedVideoActions}
+    onMore={openActions} onRelatedLongPress={openRelatedVideoActions} onUpNextLongPress={openUpNextVideoActions}
     comments={mode === "disabled" ? null : { list: comments, loading: commentsLoading, error: commentsError, onLoad: () => { if (!commentsLoading) void loadComments(); } }} />;
 
   return (

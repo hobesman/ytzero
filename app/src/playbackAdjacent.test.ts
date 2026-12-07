@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { adjacentFromOrder, adjacentFromPlaybackOrder, nextFromOrder, watchlistOrder } from "./playbackAdjacent";
+import { adjacentFromOrder, adjacentFromPlaybackOrder, nextFromOrder, upcomingFromPlaybackOrder, watchlistOrder } from "./playbackAdjacent";
 import { LOCALE_TAGS } from "../../shared/uiLanguages";
 
 describe("playback context adjacency", () => {
@@ -23,6 +23,18 @@ describe("playback context adjacency", () => {
     }
     expect(adjacentFromPlaybackOrder(["a", "b", "c"], "b", "session", "newest", "previous")).toBe("a");
     expect(adjacentFromPlaybackOrder(["a", "b", "c"], "b", "history", "oldest")).toBe("a");
+  });
+
+  test("lists the run still to come in play order, bounded by the asked-for limit", () => {
+    const ids = ["a", "b", "c", "d"];
+    expect(upcomingFromPlaybackOrder(ids, "b", "session", "newest", 5)).toEqual(["c", "d"]);
+    expect(upcomingFromPlaybackOrder(ids, "a", "user-playlist", "oldest", 2)).toEqual(["b", "c"]);
+    // A newest-first source walked towards the oldest plays back up the list.
+    expect(upcomingFromPlaybackOrder(ids, "c", "history", "oldest", 5)).toEqual(["b", "a"]);
+    expect(upcomingFromPlaybackOrder(ids, "c", "history", "newest", 5)).toEqual(["d"]);
+    expect(upcomingFromPlaybackOrder(ids, "d", "history", "newest", 5)).toEqual([]);
+    expect(upcomingFromPlaybackOrder(ids, "missing", "session", "newest", 5)).toEqual([]);
+    expect(upcomingFromPlaybackOrder(ids, "a", "session", "newest", 0)).toEqual([]);
   });
 
   test("recreates the sectioned Watch later order without snapshots", () => {

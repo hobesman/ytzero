@@ -351,7 +351,7 @@ registerVideoRoutes(api, { currentUserId, isAdmin, attachTags });
 registerTranscriptRoutes(api, currentUserId);
 
 registerVideoActionRoutes(api, currentUserId);
-registerPlaybackRoutes(api, currentUserId);
+registerPlaybackRoutes(api, { currentUserId, attachTags });
 registerNativePlaybackRoutes(api, currentUserId);
 
 registerHistoryRoutes(api, { currentUserId, attachTags });
