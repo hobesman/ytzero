@@ -98,6 +98,10 @@
 .room-videos__row .ui-list-row__description { font-size: 14px; }
 .room-videos__thumb { aspect-ratio: 16 / 9; border-radius: 10px; object-fit: cover; width: 128px; }
 .room-videos__avatar { border-radius: 50%; height: 56px; object-fit: cover; width: 56px; }
+.room-videos__more.ui-button { align-self: center; margin-top: 12px; }
+/* A channel among a search's videos: round avatar, a tint and a badge, so it reads as a place to go rather than something to play. */
+.room-videos__row--channel { background: color-mix(in srgb, var(--accent) 7%, transparent); border-radius: 14px; padding-inline: 12px; }
+.room-videos__row--channel .ui-list-row__title { font-size: 19px; }
 
 /* Lyrics mode: the song's words in place of the browser, readable across the room. */
 .room-page__browse--lyrics { background: var(--surface); border-radius: 24px; overflow: hidden; }
