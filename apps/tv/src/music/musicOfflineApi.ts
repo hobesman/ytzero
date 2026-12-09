@@ -32,7 +32,8 @@ function seedKey(seed: MusicSeed): string {
 
 /**
  * A station made of downloaded songs, for when the server can't be reached.
- * Albums play in order from `startAt`, playlists shuffled (as the server does);
+ * Albums play in order from `startAt`, playlists shuffled or, `inOrder`, from `startAt`
+ * with the songs before it shuffled after (as the server does);
  * a song, the mix and Liked play it or them first and then the rest of the
  * downloads. It ends when they run out.
  */
@@ -47,6 +48,10 @@ export function offlineStation(downloads: MusicDownloadStore, seed: MusicSeed, s
     const tracks = collection("album", seed.browseId);
     const from = seed.startAt ? Math.max(0, tracks.findIndex((track) => track.videoId === seed.startAt)) : 0;
     order = tracks.slice(from);
+  } else if (seed.kind === "playlist" && seed.inOrder) {
+    const tracks = collection("playlist", seed.playlistId);
+    const from = seed.startAt ? Math.max(0, tracks.findIndex((track) => track.videoId === seed.startAt)) : 0;
+    order = [...tracks.slice(from), ...shuffled(tracks.slice(0, from), random)];
   } else if (seed.kind === "playlist") order = shuffled(collection("playlist", seed.playlistId), random);
   else if (seed.kind === "artist") order = shuffled(playable.filter((track) => track.artistId === seed.artistId), random);
   else {

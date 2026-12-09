@@ -355,4 +355,13 @@ describe("offline music API", () => {
     expect(station.tracks.length).toBe(3);
     expect(offlineStation(store, { kind: "artist", artistId: "UCartist" }, [], ["a"], 10).tracks.map((entry) => entry.videoId)).toEqual(["b"]);
   });
+
+  test("an offline playlist played in order starts at the song tapped", async () => {
+    const { store } = await offline();
+    await store.downloadPlaylist({ playlistId: "PLx", title: "Hits", subtitle: "", thumbnail: null, saved: false, tracks: [track("a"), track("b"), track("c")] });
+    await flush();
+    const ids = (seed: Parameters<typeof offlineStation>[1]) => offlineStation(store, seed, [], [], 10, () => 0).tracks.map((entry) => entry.videoId);
+    expect(ids({ kind: "playlist", playlistId: "PLx", inOrder: true })).toEqual(["a", "b", "c"]);
+    expect(ids({ kind: "playlist", playlistId: "PLx", inOrder: true, startAt: "b" })).toEqual(["b", "c", "a"]);
+  });
 });

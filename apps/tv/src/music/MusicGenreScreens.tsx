@@ -79,14 +79,17 @@ export function MusicGenreScreen({ api, t, id, title, onOpen, onBack }: PageProp
   </PageFrame>;
 }
 
-/** A playlist: play it as a shuffled station, or start a station from one of its songs. */
+/** A playlist: play it in order or shuffled, or play on from one of its songs; a station like it follows. */
 export function MusicPlaylistScreen({ api, session, t, playingId, id, onBack }: PageProps) {
   const load = useCallback(() => api.playlist(id), [api, id]);
   const { data: playlist, setData, failed, retry } = usePageData<MusicPlaylistPage>(load);
   const [saving, setSaving] = useState(false);
   const warmId = playlist?.tracks.length ? playlist.playlistId : null;
-  useEffect(() => { if (warmId) session.warm({ kind: "playlist", playlistId: warmId }); }, [session, warmId]);
-  const startSong = useCallback((track: MusicTrack) => void session.start({ kind: "track", videoId: track.videoId }), [session]);
+  useEffect(() => { if (warmId) session.warm({ kind: "playlist", playlistId: warmId, inOrder: true }); }, [session, warmId]);
+  const title = playlist?.title;
+  const startSong = useCallback((track: MusicTrack) => {
+    if (warmId) void session.start({ kind: "playlist", playlistId: warmId, inOrder: true, startAt: track.videoId }, { from: title });
+  }, [session, warmId, title]);
   // Saving keeps the playlist in the library, as an album is kept.
   const toggleSaved = async () => {
     if (!playlist || saving) return;
@@ -103,7 +106,9 @@ export function MusicPlaylistScreen({ api, session, t, playingId, id, onBack }: 
       <Text style={styles.heading}>{playlist.title}</Text>
       {playlist.subtitle ? <Text style={styles.detail}>{playlist.subtitle}</Text> : null}
       <View style={styles.actions}>
-        <PhoneChip primary label={t("musicShuffle")} disabled={!playlist.tracks.length}
+        <PhoneChip primary label={t("musicPlay")} disabled={!playlist.tracks.length}
+          onPress={() => void session.start({ kind: "playlist", playlistId: playlist.playlistId, inOrder: true }, { from: playlist.title })} />
+        <PhoneChip label={t("musicShuffle")} disabled={playlist.tracks.length < 2}
           onPress={() => void session.start({ kind: "playlist", playlistId: playlist.playlistId }, { from: playlist.title })} />
         <PhoneChip label={playlist.saved ? t("musicSaved") : t("musicSave")} disabled={saving} onPress={() => void toggleSaved()} />
         <MusicAddAllToPlaylistChip t={t} tracks={playlist.tracks} />

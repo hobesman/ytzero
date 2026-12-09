@@ -56,8 +56,11 @@ export type MusicSeed =
   | { kind: "album"; browseId: string; startAt?: string }
   /** Only the artist's songs until they run out; `radio` mixes in similar artists from the start. */
   | { kind: "artist"; artistId: string; radio?: true }
-  /** A playlist's songs, shuffled by the server; a station like them follows. */
-  | { kind: "playlist"; playlistId: string };
+  /**
+   * A playlist's songs, shuffled by the server; a station like them follows. `inOrder`
+   * plays them in the playlist's own order from `startAt` (its first song when absent) first.
+   */
+  | { kind: "playlist"; playlistId: string; inOrder?: true; startAt?: string };
 export type MusicEndReason = "completed" | "skipped" | "stopped";
 export type MusicPlay = {
   videoId: string;
