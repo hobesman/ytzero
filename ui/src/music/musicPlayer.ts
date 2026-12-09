@@ -228,7 +228,7 @@ class WebMusicPlayer {
     this.audio?.pause();
     this.set({ loading: true, error: false });
     try {
-      const station = await musicApi.station(seed, [], [], seed.kind === "album" ? 200 : 10);
+      const station = await musicApi.station(seed, [], [], seed.kind === "album" || (seed.kind === "playlist" && seed.inOrder) ? 200 : 10);
       if (generation !== this.generation) return;
       const tracks = options.shuffle ? shuffleTracks(station.tracks) : station.tracks;
       if (!tracks.length) { this.set({ loading: false, error: true }); return; }

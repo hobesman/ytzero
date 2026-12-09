@@ -58,4 +58,12 @@ describe("YouTube Music Moods & genres parsers", () => {
     expect(parseStationSeed({ kind: "playlist", playlistId: "nope" })).toBeNull();
     expect(stationSeedKey({ kind: "playlist", playlistId: HITS_80S })).toBe(`playlist:${HITS_80S}`);
   });
+
+  test("a playlist can be played in its own order from a song", () => {
+    expect(parseStationSeed({ kind: "playlist", playlistId: HITS_80S, inOrder: true })).toEqual({ kind: "playlist", playlistId: HITS_80S, inOrder: true });
+    expect(parseStationSeed({ kind: "playlist", playlistId: HITS_80S, inOrder: true, startAt: "abcdefghijk" }))
+      .toEqual({ kind: "playlist", playlistId: HITS_80S, inOrder: true, startAt: "abcdefghijk" });
+    expect(parseStationSeed({ kind: "playlist", playlistId: HITS_80S, inOrder: true, startAt: "bad" })).toBeNull();
+    expect(parseStationSeed({ kind: "playlist", playlistId: HITS_80S, inOrder: "yes" })).toEqual({ kind: "playlist", playlistId: HITS_80S });
+  });
 });
