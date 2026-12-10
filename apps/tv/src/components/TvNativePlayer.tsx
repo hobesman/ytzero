@@ -130,6 +130,8 @@ export function TvNativePlayer(props: Props) {
   const modalShown = useRef(false);
   const showDetails = useRef(false);
   const nextSelection = useRef<Video | undefined>(undefined);
+  // While the video floats in picture in picture, the next one plays in place (see `advance`).
+  const pictureInPicture = useRef(false);
   const failure = useRef<Failure | null>(null);
   const pendingSaves = useRef(new Set<Promise<PlaybackResult>>());
   const finishedSessions = useRef(new Map<string, Promise<PlaybackResult>>());
@@ -320,7 +322,10 @@ export function TvNativePlayer(props: Props) {
     switching.current = true;
     setSwitchingVideo(true);
     transitionLease.current = buffer.protect([current.entry.video.video_id, target.video_id]);
-    if (current.entry.video.is_short !== 1 || target.is_short !== 1) {
+    // A regular video closes this player and the next opens in a new one. Not in picture in
+    // picture: expo-video moves this VideoView's surface into the floating window and hides
+    // the rest of the app, so a new VideoView would play unseen behind a frozen last frame.
+    if ((current.entry.video.is_short !== 1 || target.is_short !== 1) && !pictureInPicture.current) {
       nextSelection.current = target;
       await exitPresentation();
       return;
@@ -641,6 +646,8 @@ export function TvNativePlayer(props: Props) {
       fullscreenOptions={{ enable: presentsNativeFullscreen }} allowsPictureInPicture={false}
       // Leaving the app while a video plays floats it over other apps; a paused one stays behind.
       startsPictureInPictureAutomatically={leavesIntoPictureInPicture && playing && presented && !error && !dismissing}
+      onPictureInPictureStart={() => { pictureInPicture.current = true; }}
+      onPictureInPictureStop={() => { pictureInPicture.current = false; }}
       buttonOptions={ownsSpeedControl ? { showSettings: false } : undefined}
       onFullscreenExit={() => {
         // On Android, leaving a fullscreen the viewer chose returns to the inline player.
