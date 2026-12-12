@@ -18,6 +18,8 @@ const CLIENT_VERSION_TTL_MS = 12 * 3_600_000;
 const SONGS_FILTER = "EgWKAQIIAWoKEAkQBRAKEAMQBA==";
 // YouTube Music's "Featured playlists" search filter: playlists YouTube Music made.
 const FEATURED_PLAYLISTS_FILTER = "EgeKAQQoADgBagwQDhAKEAMQBRAJEAQ=";
+// YouTube Music's "Community playlists" search filter: playlists its users made.
+const COMMUNITY_PLAYLISTS_FILTER = "EgeKAQQoAEABagwQDhAKEAMQBRAJEAQ=";
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 
 let clientVersion: { value: string; at: number } | null = null;
@@ -136,6 +138,11 @@ export function createYouTubeMusicClient(options: YouTubeMusicClientOptions = {}
     return parsePlaylistSearch(await remix(userId, "search", { query, params: FEATURED_PLAYLISTS_FILTER }));
   }
 
+  /** Playlists YouTube Music users made that match a query, the top result first. */
+  async function searchCommunityPlaylists(userId: number, query: string): Promise<MusicPlaylist[]> {
+    return parsePlaylistSearch(await remix(userId, "search", { query, params: COMMUNITY_PLAYLISTS_FILTER }));
+  }
+
   /** The song's lyrics from YouTube Music's Lyrics tab, or null when it has none. */
   async function lyrics(userId: number, videoId: string): Promise<YouTubeMusicLyrics | null> {
     if (!VIDEO_ID.test(videoId)) return null;
@@ -145,7 +152,7 @@ export function createYouTubeMusicClient(options: YouTubeMusicClientOptions = {}
     return browseId ? parseLyricsPage(await remix(userId, "browse", { browseId })) : null;
   }
 
-  return { searchSongs, searchAll, radio, album, artist, genres, genre, playlist, searchPlaylists, lyrics };
+  return { searchSongs, searchAll, radio, album, artist, genres, genre, playlist, searchPlaylists, searchCommunityPlaylists, lyrics };
 }
 
 export type YouTubeMusicClient = ReturnType<typeof createYouTubeMusicClient>;
