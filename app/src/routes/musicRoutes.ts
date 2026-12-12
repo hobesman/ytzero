@@ -12,6 +12,7 @@ import { upstreamFailure, withRatings, withTimeout } from "../music/musicRouteHe
 import { musicLoudness, type MusicLoudness } from "../music/musicLoudness";
 import { savedAlbums } from "../music/musicSavedAlbums";
 import { savedPlaylists, userPlaylists } from "../music/musicPlaylists";
+import { searchMusicPlaylists } from "../music/musicPlaylistSearch";
 import { createMusicStations, parseStationSeed, parseVideoIdList, stationSeedKey, type MusicStations } from "../music/musicStation";
 import { createYouTubeMusicClient, type YouTubeMusicClient } from "../music/youtubeMusicClient";
 import { registerAlexaRoomRoutes } from "./alexaRoomRoutes";
@@ -92,10 +93,7 @@ export function registerMusicRoutes(api: Api, dependencies: MusicRouteDependenci
           log.warn("music.search_shelves_failed", { error: error instanceof Error ? error.message : String(error) });
           return { albums: [], artists: [] };
         }),
-        client.searchPlaylists(userId, query).catch((error) => {
-          log.warn("music.search_playlists_failed", { error: error instanceof Error ? error.message : String(error) });
-          return [];
-        }),
+        searchMusicPlaylists(client, userId, query),
       ]);
       const tracks = await upsertMusicTracks(songs);
       return context.json({
