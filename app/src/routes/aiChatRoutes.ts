@@ -10,6 +10,9 @@ import {
   streamAiChatReply,
 } from "../aiChat";
 
+// Well under the server's 120 s idle timeout and common proxy read timeouts (60 s).
+const AI_CHAT_KEEPALIVE_MS = 15_000;
+
 type ApiEnvironment = { Variables: { userId: number; sessionAdmin?: boolean; profileAdmin?: boolean } };
 type Api = Hono<ApiEnvironment>;
 type ApiContext = Context<ApiEnvironment>;
@@ -68,15 +71,24 @@ export function registerAiChatRoutes(api: Api, access: {
     c.header("Cache-Control", "no-cache, no-store, no-transform");
     return streamSSE(c, async (stream) => {
       stream.onAbort(() => upstream.abort());
+      // One write at a time, so a keep-alive never lands inside another event.
+      let writes = Promise.resolve();
+      const send = (event: string, value: unknown) => {
+        writes = writes.then(() => stream.writeSSE({ event, data: JSON.stringify(value) })).catch(() => upstream.abort());
+        return writes;
+      };
+      // A model that is still loading can stay silent for minutes. The server's
+      // idle timeout and reverse proxies close silent connections, so ping.
+      const keepAlive = setInterval(() => void send("ping", {}), AI_CHAT_KEEPALIVE_MS);
       try {
-        for await (const text of streamAiChatReply(status, messages, upstream.signal)) {
-          await stream.writeSSE({ event: "delta", data: JSON.stringify({ text }) });
-        }
-        if (!upstream.signal.aborted) await stream.writeSSE({ event: "done", data: "{}" });
+        for await (const text of streamAiChatReply(status, messages, upstream.signal)) await send("delta", { text });
+        if (!upstream.signal.aborted) await send("done", {});
       } catch (error) {
         const code = error instanceof AiChatError ? error.code : "aichat_upstream_error";
         const message = error instanceof Error ? error.message : String(error);
-        await stream.writeSSE({ event: "error", data: JSON.stringify({ code, error: message, baseUrl: status.baseUrl }) }).catch(() => {});
+        await send("error", { code, error: message, baseUrl: status.baseUrl });
+      } finally {
+        clearInterval(keepAlive);
       }
     });
   });

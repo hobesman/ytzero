@@ -73,5 +73,5 @@ export async function streamAiChat(messages: AiChatMessage[], onText: (text: str
     }
   }
   // The stream closed without a final event: the connection broke off.
-  throw new AiChatStreamError("", "aichat_upstream_error");
+  throw new AiChatStreamError("The connection closed before the reply finished", "aichat_upstream_error");
 }
