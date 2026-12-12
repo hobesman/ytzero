@@ -24,7 +24,7 @@ export function usePluginRoutes() {
           .catch(() => { document.documentElement.dataset.dlThumbProgress = "0"; });
       })
       .catch(() => {
-        setKnownPluginRoutes(new Set(["/recommendations", "/social"]));
+        setKnownPluginRoutes(new Set(["/recommendations", "/social", "/chat"]));
         setEnabledPluginRoutes(new Set());
       })
       .finally(() => setReady(true));

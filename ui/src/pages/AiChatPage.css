@@ -1,0 +1,7 @@
+.ai-chat-page {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 860px);
+  min-height: calc(100dvh - var(--topbar-h, 56px) - var(--space-6));
+  margin: 0 auto;
+}

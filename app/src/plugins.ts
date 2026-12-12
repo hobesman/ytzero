@@ -20,12 +20,9 @@ import {
   type RecommendationTimeOfDay,
 } from "./recommendationRanking";
 import {
-  DISCOVERY_SETTINGS,
-  NOTIFICATION_PROVIDER_SETTINGS,
   PLUGINS,
+  PLUGIN_SETTINGS,
   PLUGIN_TEXT,
-  SOCIAL_SETTINGS,
-  TUBE_ARCHIVIST_SETTINGS,
   type LocalizedText,
   type PluginManifest,
   type PluginSettingDef,
@@ -108,11 +105,7 @@ export async function setPluginEnabled(id: string, enabled: boolean, options: { 
   }
 }
 function settingDefs(pluginId: string): PluginSettingSource[] {
-  if (pluginId === "discovery") return DISCOVERY_SETTINGS;
-  if (pluginId === "social") return SOCIAL_SETTINGS;
-  if (pluginId === "tubearchivist") return TUBE_ARCHIVIST_SETTINGS;
-  if (pluginId === "notifications") return NOTIFICATION_PROVIDER_SETTINGS;
-  return [];
+  return PLUGIN_SETTINGS[pluginId] ?? [];
 }
 function settingScope(pluginId: string, manifest: PluginManifest, def: PluginSettingSource): "user" | "global" {
   return def.scope ?? manifest.settingsScope ?? "user";
@@ -235,6 +228,17 @@ export interface PortablePluginBackupAdapter {
 // targets are notification settings and deliberately remain instance-local.
 const NOTIFICATION_PORTABLE_KEYS = ["provider"];
 
+// Instance adapter for plugins whose only portable state is a fixed list of
+// validated settings; connection details stay out of every archive.
+function settingsOnlyAdapter(id: string, keys: string[]): PortablePluginBackupAdapter {
+  const pick = (settings: unknown) => Object.fromEntries(Object.entries(settings && typeof settings === "object" ? settings : {}).filter(([key]) => keys.includes(key)));
+  return {
+    id, scope: "instance", schemaVersion: 1,
+    async export(userId) { return { settings: pick((await getPluginSettings(userId, id)).settings) }; },
+    async restore(userId, value) { await setPluginSettings(userId, id, pick((value as { settings?: unknown } | null)?.settings)); },
+  };
+}
+
 export const PLUGIN_BACKUP_ADAPTERS: readonly PortablePluginBackupAdapter[] = [
   {
     // Only the instance-wide provider choice travels. Per-profile delivery
@@ -253,20 +257,10 @@ export const PLUGIN_BACKUP_ADAPTERS: readonly PortablePluginBackupAdapter[] = [
       await setPluginSettings(userId, "notifications", settings);
     },
   },
-  {
-    id: "tubearchivist",
-    scope: "instance",
-    schemaVersion: 1,
-    async export(userId) {
-      const settings = (await getPluginSettings(userId, "tubearchivist")).settings;
-      return { settings: Object.fromEntries(Object.entries(settings).filter(([key]) => ["sync_interval_minutes", "sync_watched"].includes(key))) };
-    },
-    async restore(userId, value) {
-      const input = value && typeof value === "object" ? value as any : {};
-      const settings = Object.fromEntries(Object.entries(input.settings ?? {}).filter(([key]) => ["sync_interval_minutes", "sync_watched"].includes(key)));
-      await setPluginSettings(userId, "tubearchivist", settings);
-    },
-  },
+  settingsOnlyAdapter("tubearchivist", ["sync_interval_minutes", "sync_watched"]),
+  // The LM Studio address and model are machine-bound (aiChat.ts); only the
+  // child-profile policy travels.
+  settingsOnlyAdapter("aichat", ["allow_child_profiles"]),
   {
     id: "social",
     scope: "instance",

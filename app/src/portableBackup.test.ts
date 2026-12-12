@@ -25,6 +25,7 @@ const plugins = await import("./plugins");
 const videoCardActions = await import("./videoCardActions");
 const tagFilterVisibility = await import("./tagFilterVisibility");
 const tubeArchivist = await import("./tubeArchivist");
+const aiChat = await import("./aiChat");
 const { db, setSetting, setUserSetting, getSetting, getUserSetting, SETTING_DEFAULTS } = await import("./db");
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -233,6 +234,26 @@ describe("portable backup classification and restore", () => {
     expect(archiveText).not.toContain("TA_PATH_SENTINEL");
     expect(archiveText).toContain('"sync_interval_minutes":"360"');
     expect(archiveText).toContain('"sync_watched":0');
+  });
+
+  test("exports only the AI chat child-profile policy, never the LM Studio address or model", async () => {
+    const baseUrl = "http://aichat-machine-sentinel.local:1234";
+    const model = "AICHAT_MODEL_SENTINEL";
+    await aiChat.saveAiChatConfig({ baseUrl, model });
+    await plugins.setPluginSettings(1, "aichat", { allow_child_profiles: 1 });
+    const zip = await backup.createPortableBackup({ preset: "full" });
+    const archiveText = [...backup.readPortableZip(zip).values()].map((bytes) => decoder.decode(bytes)).join("\n");
+    expect(archiveText).not.toContain("aichat-machine-sentinel");
+    expect(archiveText).not.toContain(model);
+
+    const adapter = plugins.PLUGIN_BACKUP_ADAPTERS.find((item) => item.id === "aichat" && item.scope === "instance");
+    if (!adapter) throw new Error("AI chat backup adapter is missing");
+    const payload = await adapter.export(1);
+    expect(payload).toEqual({ settings: { allow_child_profiles: 1 } });
+    await plugins.setPluginSettings(1, "aichat", { allow_child_profiles: 0 });
+    await adapter.restore(1, { settings: { allow_child_profiles: 1, base_url: "http://restored.invalid" } });
+    expect((await plugins.getPluginSettings(1, "aichat")).settings.allow_child_profiles).toBe(1);
+    expect(aiChat.aiChatStatus().baseUrl).toBe(baseUrl);
   });
 
   test("excludes the machine-local yt-dlp update policy and scheduler state", async () => {

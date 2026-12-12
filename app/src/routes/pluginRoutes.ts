@@ -9,6 +9,7 @@ import {
   setPluginSettings,
 } from "../plugins";
 import { registerTubeArchivistRoutes } from "./tubeArchivistRoutes";
+import { registerAiChatRoutes } from "./aiChatRoutes";
 import { hasPermission } from "../accessControl";
 
 type ApiEnvironment = { Variables: { userId: number; sessionAdmin?: boolean; profileAdmin?: boolean } };
@@ -77,4 +78,5 @@ api.post("/plugins/:id/reset", async (c) => {
 });
 
 registerTubeArchivistRoutes(api, isAdmin);
+registerAiChatRoutes(api, access);
 }

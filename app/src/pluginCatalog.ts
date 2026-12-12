@@ -188,6 +188,30 @@ export const DISCOVERY_SETTINGS: PluginSettingSource[] = [
   { key: "high_pick_count", label: { en: "Top matches after variety", pl: "Najlepsze po miksie", de: "Beste Treffer nach dem Mix" }, description: { en: "How many strongest matches should follow the first mixed items.", pl: "Ile najmocniejszych dopasowań ma iść po pierwszych wymieszanych pozycjach.", de: "Wie viele stärkste Treffer nach den gemischten Einträgen folgen." }, min: 0, max: 20, step: 1, defaultValue: 6 },
 ];
 
+export const AI_CHAT_SETTINGS: PluginSettingSource[] = [
+  {
+    key: "allow_child_profiles",
+    type: "toggle",
+    scope: "global",
+    adminOnly: true,
+    label: { en: "Child profiles", pl: "Profile dziecięce", de: "Kinderprofile" },
+    description: {
+      en: "Allow child profiles to open AI chat. The local model has no content filter of its own.",
+      pl: "Pozwól profilom dziecięcym otwierać czat AI. Lokalny model nie ma własnego filtra treści.",
+      de: "Erlaube Kinderprofilen, den KI-Chat zu öffnen. Das lokale Modell hat keinen eigenen Inhaltsfilter.",
+    },
+    defaultValue: 0,
+  },
+];
+
+// Settings each plugin exposes through the generic plugin settings API.
+export const PLUGIN_SETTINGS: Record<string, PluginSettingSource[]> = {
+  discovery: DISCOVERY_SETTINGS,
+  social: SOCIAL_SETTINGS,
+  tubearchivist: TUBE_ARCHIVIST_SETTINGS,
+  notifications: NOTIFICATION_PROVIDER_SETTINGS,
+  aichat: AI_CHAT_SETTINGS,
+};
 
 export const PLUGINS: PluginManifest[] = [
   {
@@ -225,6 +249,16 @@ export const PLUGINS: PluginManifest[] = [
     description: "Uses a TubeArchivist library as a local source in the existing feed.",
     icon: "Archive",
     permissions: ["read:tubearchivist", "write:watched", "read:library"],
+    settingsScope: "global",
+  },
+  {
+    id: "aichat",
+    name: "AI chat",
+    version: "0.1.0",
+    description: "Chat with a language model running in LM Studio on your network.",
+    route: "/chat",
+    icon: "MessageSquare",
+    permissions: ["write:external"],
     settingsScope: "global",
   },
 ];
@@ -278,6 +312,17 @@ export const PLUGIN_TEXT: Record<string, { name: LocalizedText; description: Loc
       "read:tubearchivist": { en: "reads your TubeArchivist catalog and comments", pl: "czyta katalog i komentarze TubeArchivist", de: "liest den TubeArchivist-Katalog und Kommentare" },
       "write:watched": { en: "updates watched status in TubeArchivist", pl: "aktualizuje stan obejrzenia w TubeArchivist", de: "aktualisiert den Gesehen-Status in TubeArchivist" },
       "read:library": { en: "adds archived videos to the local feed", pl: "dodaje zarchiwizowane filmy do lokalnego feedu", de: "fügt archivierte Videos zum lokalen Feed hinzu" },
+    },
+  },
+  aichat: {
+    name: { en: "AI chat", pl: "Czat AI", de: "KI-Chat" },
+    description: {
+      en: "Chat with a language model running in LM Studio on your network. Conversations stay in the browser tab and are not saved.",
+      pl: "Rozmawiaj z modelem językowym działającym w LM Studio w Twojej sieci. Rozmowy zostają w karcie przeglądarki i nie są zapisywane.",
+      de: "Chatte mit einem Sprachmodell, das in LM Studio in deinem Netzwerk läuft. Unterhaltungen bleiben im Browser-Tab und werden nicht gespeichert.",
+    },
+    permissions: {
+      "write:external": { en: "sends your messages to the configured LM Studio server", pl: "wysyła Twoje wiadomości do skonfigurowanego serwera LM Studio", de: "sendet deine Nachrichten an den konfigurierten LM-Studio-Server" },
     },
   },
 };

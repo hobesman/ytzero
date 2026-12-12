@@ -6,6 +6,7 @@ import { clusterMessages } from "./cluster";
 import { notificationMessages } from "./notifications";
 import { feedBuilderMessages } from "./feedBuilder";
 import { tvPairingMessages } from "./tvPairing";
+import { aiChatMessages } from "./aiChat";
 import { roomMessages } from "./room";
 import { musicMessages } from "./music";
 import { playbackSpeedMemoryMessages } from "./playbackSpeedMemory";
@@ -15,7 +16,7 @@ export const pl: Locale = {
     ...surfaceMessages.pl,
     ...clusterMessages.pl,
     ...notificationMessages.pl,
-    ...tvPairingMessages.pl, ...roomMessages.pl, ...musicMessages.pl, ...playbackSpeedMemoryMessages.pl,
+    ...aiChatMessages.pl, ...tvPairingMessages.pl, ...roomMessages.pl, ...musicMessages.pl, ...playbackSpeedMemoryMessages.pl,
     ...playerQualityMessages.pl,
     ...feedBuilderMessages.pl,
     navToday: "Główna",

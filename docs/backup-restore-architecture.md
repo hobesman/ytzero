@@ -918,6 +918,13 @@ Restoring an enabled TubeArchivist plugin therefore leaves
 it in `configuration_required` state and performs no network request until an
 administrator configures local credentials.
 
+The AI chat adapter exports only the portable `allow_child_profiles` policy.
+`plugin_aichat_base_url` (the LM Studio address) and `plugin_aichat_model` (a
+model installed on that machine) are machine-bound and excluded. Conversations
+are transient page state in the browser and are never stored on the server.
+Restoring an enabled AI chat plugin leaves it unconfigured until an
+administrator sets the address and model on the new installation.
+
 The
 Downloads adapter exports validated per-profile preferences (including subtitle
 languages, automatic subtitles, retention, watched-file cleanup, the

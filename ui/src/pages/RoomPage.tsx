@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import { BookOpen, Film, Home, Music, Settings2, Tv } from "lucide-react";
+import { BookOpen, Film, Home, MessageSquare, Music, Settings2, Tv } from "lucide-react";
+import { aiChatApi } from "../aiChatApi";
+import { AiChatPanel } from "../components/aiChat/AiChatPanel";
 import { useI18n } from "../i18n";
 import { Alert, Badge, Button, EmptyState, IconButton, SelectMenu, Tabs } from "../components/ui";
 import { roomApi } from "../room/roomApi";
@@ -22,8 +24,17 @@ import {
 import { useLongPress, useNow, useRooms, useScreenWakeLock, useSessionRenewal } from "../room/useRoomState";
 import "./RoomPage.css";
 
-type RoomTab = "music" | "videos" | "books" | "plex";
-const TABS: readonly RoomTab[] = ["music", "videos", "books", "plex"];
+type RoomTab = "music" | "videos" | "books" | "plex" | "chat";
+const TABS: readonly RoomTab[] = ["music", "videos", "books", "plex", "chat"];
+
+/** Whether to offer the AI chat tab: the plugin is on and this profile may use it (set up or not). */
+function useAiChatTab(): boolean {
+  const [available, setAvailable] = useState(false);
+  useEffect(() => {
+    aiChatApi.config().then((status) => setAvailable(status.access === "ok" || status.access === "aichat_not_configured"), () => {});
+  }, []);
+  return available;
+}
 
 function safeStorage(): Storage | null {
   try { return window.localStorage; } catch { return null; }
@@ -67,6 +78,7 @@ export default function RoomPage() {
   const [idleState, setIdleState] = useState(false);
   const { snapshot, offline, forbidden, controls, command, reload } = useRooms(idleState);
   const names = useSkillNames();
+  const chatAvailable = useAiChatTab();
   // The house's Alexa timers: the idle screen shows them too, so this keeps running while the tablet sleeps.
   const timers = useRoomTimers();
   useScreenWakeLock();
@@ -143,10 +155,12 @@ export default function RoomPage() {
             { value: "videos", label: t("roomTabTube"), icon: <Tv /> },
             { value: "books", label: t("roomTabBooks"), icon: <BookOpen /> },
             { value: "plex", label: t("roomTabPlex"), icon: <Film /> },
+            ...(chatAvailable ? [{ value: "chat" as const, label: t("navAiChat"), icon: <MessageSquare /> }] : []),
           ]} className="room-page__tabs" />
-          <div className="room-page__panel">
+          <div className={`room-page__panel${tab === "chat" ? " room-page__panel--chat" : ""}`}>
             {openPlaying.notice ? <Alert variant="warning" role="status" className="room-tab__failure">{openPlaying.notice}</Alert> : null}
-            {tab === "music" ? <RoomMusicTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command}
+            {tab === "chat" ? <AiChatPanel isAdmin={false} size="lg" onActivity={touch} />
+              : tab === "music" ? <RoomMusicTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command}
               playingKey={room?.current ? `${room.current.title ?? ""}|${room.current.artist ?? ""}` : ""} current={room?.current ?? null} />
               : tab === "videos" ? <RoomVideoTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command} />
               : tab === "plex" ? <RoomPlexTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command} current={room?.current ?? null} />
