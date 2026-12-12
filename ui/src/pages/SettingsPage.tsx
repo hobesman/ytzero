@@ -4,7 +4,7 @@ import { useSettingsPageController } from "./useSettingsPageController";
 import { SettingsDisplayView } from "../components/settings/SettingsDisplayView";
 import { createPortal } from "react-dom";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { AlertTriangle, ArchiveRestore, ArrowRight, BellRing, Check, CheckCircle2, ChevronDown, ChevronUp, Clock, Download, ExternalLink, Eye, EyeOff, FileText, Filter, FolderUp, GripVertical, Info, LoaderCircle, Pencil, Play, Plug, Plus, RefreshCw, RotateCcw, Search, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, Tv, UserMinus, UserPlus, UsersRound, Wrench, X, Zap } from "lucide-react";
+import { AlertTriangle, ArchiveRestore, ArrowRight, BellRing, Check, CheckCircle2, ChevronDown, ChevronUp, Clock, Download, ExternalLink, Eye, EyeOff, FileText, Filter, FolderUp, GripVertical, Info, LoaderCircle, MessageSquare, Pencil, Play, Plug, Plus, RefreshCw, RotateCcw, Search, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, Tv, UserMinus, UserPlus, UsersRound, Wrench, X, Zap } from "lucide-react";
 import { api, type AppChangelog, type AppLogs, type AppLogStreamEvent, type AppVersion, type AuthMethod, type Channel, type ChildLockStatus, type FilterRule, type MembersOnlyVisibility, type PluginManifest, type PluginSettingsResponse, type Profile, type ProfilePermissionArea, type ProfilePermissions, type Rule, type Tag, type UpdateCheck, type UserPlaylist, type UserPlaylistRule, type Video, SB_CATEGORIES } from "../api";
 import { NAV_ITEMS, normalizeNav, parseNavConfig, type NavConfigEntry } from "../nav";
 import { img } from "../img";
@@ -38,8 +38,8 @@ import { filterPlaylistsByName } from "../playlistSearch";
 import { ClusterSettings } from "../components/settings/ClusterSettings";
 import PublicSharingSettings from "../components/settings/PublicSharingSettings";
 const AuthSettings = lazy(() => import("../components/AuthSettings"));
-const TubeArchivistSettings = lazy(() => import("../components/settings/TubeArchivistSettings")
-  .then((module) => ({ default: module.TubeArchivistSettings })));
+// Plugins that connect to another server (TubeArchivist, AI chat) own a connection card.
+const PluginConnectionSettings = lazy(() => import("../components/settings/PluginConnectionSettings"));
 const NotificationSettings = lazy(() => import("../components/settings/NotificationSettings"));
 type Tab = "channels" | "tags" | "playlists" | "display" | "notifications" | "plugins" | "sharing" | "advanced" | "profiles" | "auth" | "cluster";
 const TIME_ZONES = (() => {
@@ -897,7 +897,7 @@ export default function SettingsPage({ showToast }: { showToast: (m: string) => 
                 <div className="plugin-modal" role="dialog" aria-modal="true" aria-labelledby="plugin-settings-title" onMouseDown={(e) => e.stopPropagation()}>
                   <div className="plugin-modal-hero">
                     <div className="plugin-modal-icon" aria-hidden="true">
-                      {plugin.icon === "Sparkles" ? <Sparkles /> : plugin.icon === "Download" ? <Download /> : plugin.icon === "UsersRound" ? <UsersRound /> : plugin.icon === "BellRing" ? <BellRing /> : <Plug />}
+                      {plugin.icon === "Sparkles" ? <Sparkles /> : plugin.icon === "Download" ? <Download /> : plugin.icon === "UsersRound" ? <UsersRound /> : plugin.icon === "BellRing" ? <BellRing /> : plugin.icon === "MessageSquare" ? <MessageSquare /> : <Plug />}
                     </div>
                     <div className="plugin-modal-identity">
                       <div className="plugin-modal-eyebrow">{t("pluginDetailsLabel")}</div>
@@ -922,8 +922,8 @@ export default function SettingsPage({ showToast }: { showToast: (m: string) => 
                     </div>
                   </div>
                   <div className="plugin-modal-content">
-                    {plugin.id === "tubearchivist" && <Suspense fallback={null}>
-                      <TubeArchivistSettings canManage={isPrimary} />
+                    {(plugin.id === "tubearchivist" || plugin.id === "aichat") && <Suspense fallback={null}>
+                      <PluginConnectionSettings pluginId={plugin.id} canManage={isPrimary} />
                     </Suspense>}
                     <div className="plugin-modal-content-head">
                       <span>{t("pluginConfigurationTitle")}</span>

@@ -5,6 +5,7 @@ import { clusterMessages } from "./cluster";
 import { notificationMessages } from "./notifications";
 import { feedBuilderMessages } from "./feedBuilder";
 import { tvPairingMessages } from "./tvPairing";
+import { aiChatMessages } from "./aiChat";
 import { roomMessages } from "./room";
 import { musicMessages } from "./music";
 import { playbackSpeedMemoryMessages } from "./playbackSpeedMemory";
@@ -15,7 +16,7 @@ export const en = {
     ...surfaceMessages.en,
     ...clusterMessages.en,
     ...notificationMessages.en,
-    ...tvPairingMessages.en, ...roomMessages.en, ...musicMessages.en, ...playbackSpeedMemoryMessages.en,
+    ...aiChatMessages.en, ...tvPairingMessages.en, ...roomMessages.en, ...musicMessages.en, ...playbackSpeedMemoryMessages.en,
     ...playerQualityMessages.en,
     ...feedBuilderMessages.en,
     navToday: "Main",

@@ -1,0 +1,175 @@
+import { getSetting, setSetting } from "./db";
+import { isChildUser } from "./childTime";
+import { pluginEnabled } from "./plugins";
+
+// AI chat relays a conversation to an OpenAI-compatible server such as
+// LM Studio. The browser never talks to that server: the address is a LAN
+// location of this installation, so it and the chosen model are machine-bound
+// configuration and stay out of portable backups. Conversations are not stored.
+
+const BASE_URL_KEY = "plugin_aichat_base_url";
+const MODEL_KEY = "plugin_aichat_model";
+export const AI_CHAT_MAX_MESSAGES = 60;
+export const AI_CHAT_MAX_CHARACTERS = 100_000;
+// A model that is not loaded yet can take a while to start answering.
+const FIRST_RESPONSE_TIMEOUT_MS = 180_000;
+const MODELS_TIMEOUT_MS = 8_000;
+
+export type AiChatErrorCode =
+  | "aichat_disabled"
+  | "aichat_child_blocked"
+  | "aichat_not_configured"
+  | "aichat_invalid_config"
+  | "aichat_invalid_messages"
+  | "aichat_unreachable"
+  | "aichat_timeout"
+  | "aichat_upstream_error";
+
+export class AiChatError extends Error {
+  constructor(readonly code: AiChatErrorCode, message: string, readonly status = 400) {
+    super(message);
+    this.name = "AiChatError";
+  }
+}
+
+export interface AiChatMessage { role: "user" | "assistant"; content: string }
+export interface AiChatStatus { baseUrl: string; model: string; configured: boolean }
+
+export function normalizeAiChatBaseUrl(value: unknown): string {
+  if (typeof value !== "string" || !value.trim()) return "";
+  let parsed: URL;
+  try { parsed = new URL(value.trim()); } catch { throw new AiChatError("aichat_invalid_config", "The server address is not a valid URL"); }
+  if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || parsed.username || parsed.password || parsed.hash) {
+    throw new AiChatError("aichat_invalid_config", "The server address must be an http(s) URL without credentials");
+  }
+  // People often paste the API root shown by LM Studio; store the origin path without it.
+  parsed.pathname = parsed.pathname.replace(/\/+$/, "").replace(/\/v1$/, "");
+  parsed.search = "";
+  return parsed.toString().replace(/\/$/, "");
+}
+
+export function aiChatStatus(): AiChatStatus {
+  const baseUrl = getSetting(BASE_URL_KEY)?.trim() ?? "";
+  const model = getSetting(MODEL_KEY)?.trim() ?? "";
+  return { baseUrl, model, configured: Boolean(baseUrl && model) };
+}
+
+export async function saveAiChatConfig(input: { baseUrl?: unknown; model?: unknown }): Promise<AiChatStatus> {
+  if (input.baseUrl !== undefined) await setSetting(BASE_URL_KEY, normalizeAiChatBaseUrl(input.baseUrl));
+  if (input.model !== undefined) {
+    if (typeof input.model !== "string") throw new AiChatError("aichat_invalid_config", "The model must be text");
+    await setSetting(MODEL_KEY, input.model.trim().slice(0, 300));
+  }
+  return aiChatStatus();
+}
+
+/** Plugin, profile and configuration checks shared by every chat request. */
+export async function assertAiChatAccess(userId: number): Promise<AiChatStatus> {
+  if (!pluginEnabled("aichat")) throw new AiChatError("aichat_disabled", "AI chat is turned off", 404);
+  if (getSetting("plugin_aichat_allow_child_profiles") !== "1" && await isChildUser(userId)) {
+    throw new AiChatError("aichat_child_blocked", "AI chat is not available to child profiles", 403);
+  }
+  const status = aiChatStatus();
+  if (!status.configured) throw new AiChatError("aichat_not_configured", "AI chat has no server or model configured", 409);
+  return status;
+}
+
+function connectionError(error: unknown, baseUrl: string, timedOut: boolean): AiChatError {
+  if (error instanceof AiChatError) return error;
+  if (timedOut) return new AiChatError("aichat_timeout", `No answer from ${baseUrl} in time`, 504);
+  return new AiChatError("aichat_unreachable", `Could not reach ${baseUrl}`, 502);
+}
+
+/** Lists chat models the server reports; embedding models cannot chat. */
+export async function listAiChatModels(baseUrlOverride?: unknown): Promise<string[]> {
+  const baseUrl = baseUrlOverride === undefined ? aiChatStatus().baseUrl : normalizeAiChatBaseUrl(baseUrlOverride);
+  if (!baseUrl) throw new AiChatError("aichat_not_configured", "No server address is configured", 409);
+  const timeout = AbortSignal.timeout(MODELS_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/v1/models`, { headers: { Accept: "application/json" }, signal: timeout });
+  } catch (error) {
+    throw connectionError(error, baseUrl, timeout.aborted);
+  }
+  if (!response.ok) throw new AiChatError("aichat_upstream_error", `${baseUrl} answered HTTP ${response.status}`, 502);
+  const body = await response.json().catch(() => null) as { data?: Array<{ id?: unknown }> } | null;
+  return (body?.data ?? [])
+    .map((model) => typeof model?.id === "string" ? model.id : "")
+    .filter((id) => id && !/embed/i.test(id));
+}
+
+export function normalizeAiChatMessages(value: unknown): AiChatMessage[] {
+  if (!Array.isArray(value) || value.length === 0) throw new AiChatError("aichat_invalid_messages", "Send at least one message");
+  const messages = value.slice(-AI_CHAT_MAX_MESSAGES).map((entry) => {
+    const role = (entry as { role?: unknown })?.role;
+    const content = (entry as { content?: unknown })?.content;
+    if ((role !== "user" && role !== "assistant") || typeof content !== "string") {
+      throw new AiChatError("aichat_invalid_messages", "Messages must have a user or assistant role and text content");
+    }
+    return { role, content } as AiChatMessage;
+  });
+  if (messages[messages.length - 1].role !== "user" || !messages[messages.length - 1].content.trim()) {
+    throw new AiChatError("aichat_invalid_messages", "The last message must be a non-empty user message");
+  }
+  if (messages.reduce((total, message) => total + message.content.length, 0) > AI_CHAT_MAX_CHARACTERS) {
+    throw new AiChatError("aichat_invalid_messages", "The conversation is too long; start a new chat");
+  }
+  return messages;
+}
+
+/**
+ * Pulls `choices[0].delta.content` pieces out of an OpenAI-style
+ * server-sent-event body. Reasoning text (`reasoning_content`) is skipped.
+ */
+export async function* readChatCompletionStream(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {
+    buffer += decoder.decode(chunk, { stream: true });
+    let newline: number;
+    while ((newline = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, newline).trim();
+      buffer = buffer.slice(newline + 1);
+      if (!line.startsWith("data:")) continue;
+      const data = line.slice(5).trim();
+      if (data === "[DONE]") return;
+      let parsed: any;
+      try { parsed = JSON.parse(data); } catch { continue; }
+      if (parsed?.error) throw new AiChatError("aichat_upstream_error", String(parsed.error?.message ?? parsed.error), 502);
+      const text = parsed?.choices?.[0]?.delta?.content;
+      if (typeof text === "string" && text) yield text;
+    }
+  }
+}
+
+/** Streams the assistant reply for a conversation, piece by piece. */
+export async function* streamAiChatReply(status: AiChatStatus, messages: AiChatMessage[], signal: AbortSignal): AsyncGenerator<string> {
+  // The timeout covers only the wait for the first response; a long answer may
+  // stream for longer than that once it has started.
+  const firstResponse = new AbortController();
+  const timer = setTimeout(() => firstResponse.abort(), FIRST_RESPONSE_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetch(`${status.baseUrl}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      body: JSON.stringify({ model: status.model, messages, stream: true }),
+      signal: AbortSignal.any([signal, firstResponse.signal]),
+    });
+  } catch (error) {
+    if (signal.aborted) return;
+    throw connectionError(error, status.baseUrl, firstResponse.signal.aborted);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!response.ok || !response.body) {
+    const detail = await response.text().catch(() => "");
+    throw new AiChatError("aichat_upstream_error", `${status.baseUrl} answered HTTP ${response.status}${detail ? `: ${detail.slice(0, 300)}` : ""}`, 502);
+  }
+  try {
+    yield* readChatCompletionStream(response.body);
+  } catch (error) {
+    if (signal.aborted) return;
+    throw error instanceof AiChatError ? error : new AiChatError("aichat_upstream_error", `The connection to ${status.baseUrl} broke off`, 502);
+  }
+}

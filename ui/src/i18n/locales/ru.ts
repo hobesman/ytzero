@@ -5,6 +5,7 @@ import { feedBuilderMessages } from "./feedBuilder";
 import { clusterMessages } from "./cluster";
 import { notificationMessages } from "./notifications";
 import { tvPairingMessages } from "./tvPairing";
+import { aiChatMessages } from "./aiChat";
 import { roomMessages } from "./room";
 import { musicMessages } from "./music";
 import { playbackSpeedMemoryMessages } from "./playbackSpeedMemory";
@@ -16,7 +17,7 @@ export const ru: Locale = {
     ...feedBuilderMessages.ru,
     ...clusterMessages.ru,
     ...notificationMessages.ru,
-    ...tvPairingMessages.ru, ...roomMessages.ru, ...musicMessages.ru, ...playbackSpeedMemoryMessages.ru,
+    ...aiChatMessages.ru, ...tvPairingMessages.ru, ...roomMessages.ru, ...musicMessages.ru, ...playbackSpeedMemoryMessages.ru,
     ...playerQualityMessages.ru,
     "navToday": "Главная",
     "navSocial": "Общение",

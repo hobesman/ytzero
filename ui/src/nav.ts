@@ -1,4 +1,4 @@
-import { Archive, ArrowDownToLine, Bookmark, Clapperboard, Clock, Compass, HeartPulse, History, Home, ListVideo, Music, Radio, Settings, ThumbsUp, UsersRound, type LucideIcon } from "lucide-react";
+import { Archive, ArrowDownToLine, Bookmark, Clapperboard, Clock, Compass, HeartPulse, History, Home, ListVideo, MessageSquare, Music, Radio, Settings, ThumbsUp, UsersRound, type LucideIcon } from "lucide-react";
 import type { I18nKey } from "./i18n";
 
 export type NavItem = { to: string; labelKey: I18nKey; icon: LucideIcon; end?: boolean };
@@ -7,6 +7,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/", labelKey: "navToday", icon: Home, end: true },
   { to: "/social", labelKey: "navSocial", icon: UsersRound },
   { to: "/recommendations", labelKey: "navRecommendations", icon: Compass },
+  { to: "/chat", labelKey: "navAiChat", icon: MessageSquare },
   { to: "/shorts", labelKey: "navShorts", icon: Clapperboard },
   { to: "/live", labelKey: "navLive", icon: Radio },
   { to: "/music", labelKey: "navMusic", icon: Music },

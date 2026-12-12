@@ -1,10 +1,11 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { api, type ChildStatus, type ProfilePermissions, type Video } from "./api";
 import type { ToastVariant } from "./events";
 import type { PlaybackQueueContext } from "./playbackQueue";
 import type { ChannelOpenSyncMode } from "../../shared/channelSyncModes";
 import { DelayedPageSkeleton } from "./components/LoadingState";
+const AiChatPage = lazy(() => import("./pages/AiChatPage"));
 const ArchivePage = lazy(() => import("./pages/ArchivePage"));
 const BookmarksPage = lazy(() => import("./pages/BookmarksPage"));
 const ChannelPage = lazy(() => import("./pages/ChannelPage"));
@@ -59,20 +60,16 @@ export default function AppRoutes({
   showTopChannels,
   showToast,
 }: AppRoutesProps) {
+  const pluginPage = (route: string, page: ReactNode) => enabledPluginRoutes?.has(route) ? page : <Navigate to="/" replace />;
   return (
     <Suspense fallback={<DelayedPageSkeleton delay={200} />}>
       <Routes>
         <Route path="/" element={<FeedPage onPlay={onPlay} showToast={showToast} feedSort={feedSort} keepWatchedInFeed={keepWatchedInFeed} showTopChannels={showTopChannels} />} />
         <Route path="/search" element={<SearchPage onPlay={onPlay} hideExternalSearch={childStatus?.local_only ?? false} musicAvailable={childStatus?.is_child !== true} />} />
-        <Route path="/recommendations" element={enabledPluginRoutes?.has("/recommendations")
-          ? <RecommendationsPage onPlay={onPlay} loadRecommendations={api.recommendations} />
-          : <Navigate to="/" replace />} />
-        <Route path="/social" element={enabledPluginRoutes?.has("/social")
-          ? <SocialPage onPlay={onPlay} showToast={showToast} />
-          : <Navigate to="/" replace />} />
-        <Route path="/social/:postUuid" element={enabledPluginRoutes?.has("/social")
-          ? <SocialPage onPlay={onPlay} showToast={showToast} />
-          : <Navigate to="/" replace />} />
+        <Route path="/recommendations" element={pluginPage("/recommendations", <RecommendationsPage onPlay={onPlay} loadRecommendations={api.recommendations} />)} />
+        <Route path="/social" element={pluginPage("/social", <SocialPage onPlay={onPlay} showToast={showToast} />)} />
+        <Route path="/social/:postUuid" element={pluginPage("/social", <SocialPage onPlay={onPlay} showToast={showToast} />)} />
+        <Route path="/chat" element={pluginPage("/chat", <AiChatPage isAdmin={isAdmin} />)} />
         <Route path="/discovery" element={<Navigate to="/recommendations" replace />} />
         <Route path="/shorts" element={shortsEnabled ? <ShortsPage /> : <Navigate to="/" replace />} />
         <Route path="/shorts/:videoId" element={shortsEnabled ? <ShortsPage /> : <Navigate to="/" replace />} />

@@ -5,6 +5,7 @@ import { feedBuilderMessages } from "./feedBuilder";
 import { clusterMessages } from "./cluster";
 import { notificationMessages } from "./notifications";
 import { tvPairingMessages } from "./tvPairing";
+import { aiChatMessages } from "./aiChat";
 import { roomMessages } from "./room";
 import { musicMessages } from "./music";
 import { playbackSpeedMemoryMessages } from "./playbackSpeedMemory";
@@ -17,7 +18,7 @@ export const hu: Locale = {
     ...feedBuilderMessages.hu,
     ...clusterMessages.hu,
     ...notificationMessages.hu,
-    ...tvPairingMessages.hu, ...roomMessages.hu, ...musicMessages.hu, ...playbackSpeedMemoryMessages.hu,
+    ...aiChatMessages.hu, ...tvPairingMessages.hu, ...roomMessages.hu, ...musicMessages.hu, ...playbackSpeedMemoryMessages.hu,
     ...playerQualityMessages.hu,
     navToday: "Kezdőlap",
     navSocial: "Közösség",

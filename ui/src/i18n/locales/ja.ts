@@ -5,6 +5,7 @@ import { feedBuilderMessages } from "./feedBuilder";
 import { clusterMessages } from "./cluster";
 import { notificationMessages } from "./notifications";
 import { tvPairingMessages } from "./tvPairing";
+import { aiChatMessages } from "./aiChat";
 import { roomMessages } from "./room";
 import { musicMessages } from "./music";
 import { playbackSpeedMemoryMessages } from "./playbackSpeedMemory";
@@ -16,7 +17,7 @@ export const ja: Locale = {
     ...feedBuilderMessages.ja,
     ...clusterMessages.ja,
     ...notificationMessages.ja,
-    ...tvPairingMessages.ja, ...roomMessages.ja, ...musicMessages.ja, ...playbackSpeedMemoryMessages.ja,
+    ...aiChatMessages.ja, ...tvPairingMessages.ja, ...roomMessages.ja, ...musicMessages.ja, ...playbackSpeedMemoryMessages.ja,
     ...playerQualityMessages.ja,
     "navToday": "メインページ",
     "navSocial": "社会招聘",

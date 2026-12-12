@@ -5,6 +5,7 @@ import { feedBuilderMessages } from "./feedBuilder";
 import { clusterMessages } from "./cluster";
 import { notificationMessages } from "./notifications";
 import { tvPairingMessages } from "./tvPairing";
+import { aiChatMessages } from "./aiChat";
 import { roomMessages } from "./room";
 import { musicMessages } from "./music";
 import { playbackSpeedMemoryMessages } from "./playbackSpeedMemory";
@@ -16,7 +17,7 @@ export const ptBR: Locale = {
     ...feedBuilderMessages["pt-BR"],
     ...clusterMessages["pt-BR"],
     ...notificationMessages["pt-BR"],
-    ...tvPairingMessages["pt-BR"], ...roomMessages["pt-BR"], ...musicMessages["pt-BR"], ...playbackSpeedMemoryMessages["pt-BR"],
+    ...aiChatMessages["pt-BR"], ...tvPairingMessages["pt-BR"], ...roomMessages["pt-BR"], ...musicMessages["pt-BR"], ...playbackSpeedMemoryMessages["pt-BR"],
     ...playerQualityMessages["pt-BR"],
     "navToday": "Principal",
     "navSocial": "Social",
