@@ -190,6 +190,19 @@ export const DISCOVERY_SETTINGS: PluginSettingSource[] = [
 
 export const AI_CHAT_SETTINGS: PluginSettingSource[] = [
   {
+    key: "prefer_loaded_model",
+    type: "toggle",
+    scope: "global",
+    adminOnly: true,
+    label: { en: "Use the loaded model", pl: "Używaj załadowanego modelu", de: "Geladenes Modell verwenden" },
+    description: {
+      en: "When LM Studio already has a chat model loaded, use it. The model chosen above is used only when none is loaded.",
+      pl: "Gdy LM Studio ma już załadowany model czatu, używaj go. Wybrany wyżej model jest używany tylko wtedy, gdy żaden nie jest załadowany.",
+      de: "Wenn LM Studio bereits ein Chat-Modell geladen hat, wird dieses verwendet. Das oben gewählte Modell wird nur verwendet, wenn keines geladen ist.",
+    },
+    defaultValue: 1,
+  },
+  {
     key: "allow_child_profiles",
     type: "toggle",
     scope: "global",

@@ -5,6 +5,8 @@ export interface AiChatStatus {
   baseUrl: string;
   model: string;
   configured: boolean;
+  /** Use a model LM Studio already has loaded; `model` only when none is. */
+  preferLoaded?: boolean;
   /** "ok", or the error code that would refuse this profile's chat (config GET only). */
   access?: string;
 }
@@ -47,7 +49,7 @@ export function parseServerSentEvents(buffer: string): { events: Array<{ event: 
  * Resolves when the reply is complete; rejects with AiChatStreamError or
  * ApiError. Aborting `signal` stops the reply on the server too.
  */
-export async function streamAiChat(messages: AiChatMessage[], onText: (text: string) => void, signal: AbortSignal): Promise<void> {
+export async function streamAiChat(messages: AiChatMessage[], onText: (text: string) => void, signal: AbortSignal, onModel?: (model: string) => void): Promise<void> {
   const response = await apiFetch("/api/plugins/aichat/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
@@ -66,8 +68,9 @@ export async function streamAiChat(messages: AiChatMessage[], onText: (text: str
     const parsed = parseServerSentEvents(buffer + value);
     buffer = parsed.rest;
     for (const { event, data } of parsed.events) {
-      const payload = JSON.parse(data) as { text?: string; code?: string; error?: string; baseUrl?: string };
+      const payload = JSON.parse(data) as { text?: string; model?: string; code?: string; error?: string; baseUrl?: string };
       if (event === "delta" && payload.text) onText(payload.text);
+      else if (event === "model" && payload.model) onModel?.(payload.model);
       else if (event === "error") throw new AiChatStreamError(payload.error ?? "", payload.code ?? "aichat_upstream_error", payload.baseUrl);
       else if (event === "done") return;
     }

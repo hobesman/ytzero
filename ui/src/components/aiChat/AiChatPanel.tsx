@@ -14,6 +14,8 @@ interface ChatTurn {
   pending?: boolean;
   stopped?: boolean;
   error?: { summary: string; detail: string };
+  /** The model the server says answered this reply. */
+  model?: string;
 }
 
 // The conversation lives in memory only: it survives moving between pages or
@@ -70,7 +72,7 @@ export function AiChatPanel({ isAdmin, size = "md", onActivity }: { isAdmin: boo
       await streamAiChat(messages, (text) => {
         activityRef.current?.();
         update((turn) => ({ ...turn, content: turn.content + text }));
-      }, controller.signal);
+      }, controller.signal, (model) => update((turn) => ({ ...turn, model })));
       update((turn) => ({ ...turn, pending: false }));
     } catch (error) {
       if (controller.signal.aborted) update((turn) => ({ ...turn, pending: false, stopped: true }));
@@ -116,7 +118,9 @@ export function AiChatPanel({ isAdmin, size = "md", onActivity }: { isAdmin: boo
 
   return <div className={`ai-chat-panel ai-chat-panel--${size}`}>
     <div className="ai-chat-toolbar">
-      <span className="ai-chat-model">{t("aiChatModelLine", { model: status.model })}</span>
+      <span className="ai-chat-model">{status.preferLoaded
+        ? t("aiChatModelLineLoaded", { model: status.model })
+        : t("aiChatModelLine", { model: status.model })}</span>
       <Button size={size} leadingIcon={<SquarePen />} onClick={newChat} disabled={turns.length === 0}>{t("aiChatNewChat")}</Button>
     </div>
     <div className="ai-chat-log" aria-live="polite" aria-busy={streaming}>
@@ -128,6 +132,7 @@ export function AiChatPanel({ isAdmin, size = "md", onActivity }: { isAdmin: boo
             {turn.content && <ChatMarkdown className="ai-chat-markdown" source={turn.content} />}
             {turn.pending && !turn.content && <p className="ai-chat-waiting">{t("aiChatWaiting")}</p>}
             {turn.stopped && <p className="ai-chat-note">{t("aiChatStopped")}</p>}
+            {turn.model && !turn.pending && !turn.error && <p className="ai-chat-note">{t("aiChatAnsweredBy", { model: turn.model })}</p>}
             {turn.error && <Alert variant="warning">
               {turn.error.summary}
               {turn.error.detail && <details className="ai-chat-error-detail"><summary>{t("aiChatErrorDetails")}</summary>{turn.error.detail}</details>}

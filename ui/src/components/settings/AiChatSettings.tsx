@@ -63,7 +63,7 @@ export function AiChatSettings({ canManage }: { canManage: boolean }) {
         />
       </Field>
     </SettingRow>
-    <SettingRow label={t("aiChatModel")} description={models === null ? t("aiChatLoadModelsHint") : undefined}>
+    <SettingRow label={t("aiChatModel")} description={models === null ? t("aiChatLoadModelsHint") : t("aiChatModelHint")}>
       <SelectMenu
         label={t("aiChatModel")}
         value={model}
