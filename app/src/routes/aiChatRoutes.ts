@@ -6,6 +6,7 @@ import {
   assertAiChatAccess,
   listAiChatModels,
   normalizeAiChatMessages,
+  resolveAiChatModel,
   saveAiChatConfig,
   streamAiChatReply,
 } from "../aiChat";
@@ -81,7 +82,10 @@ export function registerAiChatRoutes(api: Api, access: {
       // idle timeout and reverse proxies close silent connections, so ping.
       const keepAlive = setInterval(() => void send("ping", {}), AI_CHAT_KEEPALIVE_MS);
       try {
-        for await (const text of streamAiChatReply(status, messages, upstream.signal)) await send("delta", { text });
+        // Say which model answers: with "use the loaded model" it can differ per reply.
+        const model = await resolveAiChatModel(status, upstream.signal);
+        await send("model", { model });
+        for await (const text of streamAiChatReply({ ...status, model }, messages, upstream.signal)) await send("delta", { text });
         if (!upstream.signal.aborted) await send("done", {});
       } catch (error) {
         const code = error instanceof AiChatError ? error.code : "aichat_upstream_error";

@@ -30,7 +30,7 @@ describe("AI chat plugin", () => {
 
   test("lists chat models without embedding models and stores the address without /v1", () => {
     expect(result.models).toEqual({ models: ["qwen-test"] });
-    expect(result.saved).toEqual({ baseUrl: result.fakeUrl, model: "qwen-test", configured: true });
+    expect(result.saved).toEqual({ baseUrl: result.fakeUrl, model: "qwen-test", configured: true, preferLoaded: true });
     expect(result.childConfigChange).toBe(403);
   });
 
@@ -46,6 +46,16 @@ describe("AI chat plugin", () => {
       stream: true,
       messages: [{ role: "assistant", content: "Earlier answer" }, { role: "user", content: "Say hello" }],
     });
+  });
+
+  test("uses a model LM Studio already has loaded, and the chosen one only when none is", () => {
+    const chosen = { sent: "qwen-test", announced: "qwen-test" };
+    expect(result.loadedChoice.noneLoaded).toEqual(chosen);
+    expect(result.loadedChoice.otherLoaded).toEqual({ sent: "qwen-vision", announced: "qwen-vision" });
+    expect(result.loadedChoice.bothLoaded).toEqual(chosen);
+    expect(result.loadedChoice.onlyEmbeddingLoaded).toEqual(chosen);
+    expect(result.loadedChoice.noLoadStateApi).toEqual(chosen);
+    expect(result.preferLoadedOff).toEqual(chosen);
   });
 
   test("rejects system messages, oversized conversations and non-http addresses", () => {

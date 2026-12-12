@@ -249,7 +249,7 @@ describe("portable backup classification and restore", () => {
     const adapter = plugins.PLUGIN_BACKUP_ADAPTERS.find((item) => item.id === "aichat" && item.scope === "instance");
     if (!adapter) throw new Error("AI chat backup adapter is missing");
     const payload = await adapter.export(1);
-    expect(payload).toEqual({ settings: { allow_child_profiles: 1 } });
+    expect(payload).toEqual({ settings: { allow_child_profiles: 1, prefer_loaded_model: 1 } });
     await plugins.setPluginSettings(1, "aichat", { allow_child_profiles: 0 });
     await adapter.restore(1, { settings: { allow_child_profiles: 1, base_url: "http://restored.invalid" } });
     expect((await plugins.getPluginSettings(1, "aichat")).settings.allow_child_profiles).toBe(1);

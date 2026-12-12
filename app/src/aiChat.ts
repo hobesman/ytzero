@@ -14,6 +14,7 @@ export const AI_CHAT_MAX_CHARACTERS = 100_000;
 // A model that is not loaded yet can take a while to start answering.
 const FIRST_RESPONSE_TIMEOUT_MS = 180_000;
 const MODELS_TIMEOUT_MS = 8_000;
+const LOADED_MODELS_TIMEOUT_MS = 3_000;
 
 export type AiChatErrorCode =
   | "aichat_disabled"
@@ -33,7 +34,13 @@ export class AiChatError extends Error {
 }
 
 export interface AiChatMessage { role: "user" | "assistant"; content: string }
-export interface AiChatStatus { baseUrl: string; model: string; configured: boolean }
+export interface AiChatStatus {
+  baseUrl: string;
+  model: string;
+  configured: boolean;
+  /** Use a model LM Studio already has loaded; `model` only when none is. */
+  preferLoaded: boolean;
+}
 
 export function normalizeAiChatBaseUrl(value: unknown): string {
   if (typeof value !== "string" || !value.trim()) return "";
@@ -51,7 +58,36 @@ export function normalizeAiChatBaseUrl(value: unknown): string {
 export function aiChatStatus(): AiChatStatus {
   const baseUrl = getSetting(BASE_URL_KEY)?.trim() ?? "";
   const model = getSetting(MODEL_KEY)?.trim() ?? "";
-  return { baseUrl, model, configured: Boolean(baseUrl && model) };
+  // A plugin setting (AI_CHAT_SETTINGS), on unless turned off.
+  const preferLoaded = getSetting("plugin_aichat_prefer_loaded_model") !== "0";
+  return { baseUrl, model, configured: Boolean(baseUrl && model), preferLoaded };
+}
+
+/**
+ * The model to ask for. With `preferLoaded`, LM Studio's own API says which
+ * chat (llm) or vision (vlm) models are loaded: the configured model wins if
+ * it is one of them, otherwise the first loaded one. With none loaded, or a
+ * server without that API, the configured model is used and the server loads
+ * it on demand.
+ */
+export async function resolveAiChatModel(status: AiChatStatus, signal?: AbortSignal): Promise<string> {
+  if (!status.preferLoaded) return status.model;
+  try {
+    const timeout = AbortSignal.timeout(LOADED_MODELS_TIMEOUT_MS);
+    const response = await fetch(`${status.baseUrl}/api/v0/models`, {
+      headers: { Accept: "application/json" },
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+    if (!response.ok) return status.model;
+    const body = await response.json() as { data?: Array<{ id?: unknown; state?: unknown; type?: unknown }> };
+    const loaded = (body.data ?? [])
+      .filter((model) => model?.state === "loaded" && (model.type === "llm" || model.type === "vlm") && typeof model.id === "string")
+      .map((model) => model.id as string);
+    if (loaded.includes(status.model)) return status.model;
+    return loaded[0] ?? status.model;
+  } catch {
+    return status.model;
+  }
 }
 
 export async function saveAiChatConfig(input: { baseUrl?: unknown; model?: unknown }): Promise<AiChatStatus> {
