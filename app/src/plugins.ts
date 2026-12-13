@@ -31,6 +31,7 @@ import {
   type PluginTermState,
 } from "./pluginCatalog";
 import { localizeServerMessage } from "./serverMessages";
+import { withAiChatModesBackup } from "./aiChatModes";
 export { PLUGINS } from "./pluginCatalog";
 export type { PluginManifest, PluginSettingDef, PluginSettingOption, PluginSettingType, PluginSettingValue, PluginTermState } from "./pluginCatalog";
 for (const plugin of PLUGINS) {
@@ -259,8 +260,8 @@ export const PLUGIN_BACKUP_ADAPTERS: readonly PortablePluginBackupAdapter[] = [
   },
   settingsOnlyAdapter("tubearchivist", ["sync_interval_minutes", "sync_watched"]),
   // The LM Studio address and model are machine-bound (aiChat.ts); only the
-  // child-profile and loaded-model policies travel.
-  settingsOnlyAdapter("aichat", ["allow_child_profiles", "prefer_loaded_model"]),
+  // policies and the instruction modes travel.
+  withAiChatModesBackup(settingsOnlyAdapter("aichat", ["allow_child_profiles", "prefer_loaded_model"])),
   {
     id: "social",
     scope: "instance",

@@ -1,6 +1,7 @@
 import { getSetting, setSetting } from "./db";
 import { isChildUser } from "./childTime";
 import { pluginEnabled } from "./plugins";
+import { aiChatModes, type AiChatMode } from "./aiChatModes";
 
 // AI chat relays a conversation to an OpenAI-compatible server such as
 // LM Studio. The browser never talks to that server: the address is a LAN
@@ -11,6 +12,11 @@ const BASE_URL_KEY = "plugin_aichat_base_url";
 const MODEL_KEY = "plugin_aichat_model";
 export const AI_CHAT_MAX_MESSAGES = 60;
 export const AI_CHAT_MAX_CHARACTERS = 100_000;
+// Photos arrive as data URLs the browser has already shrunk (about 1600 px).
+export const AI_CHAT_MAX_IMAGES_PER_MESSAGE = 4;
+export const AI_CHAT_MAX_IMAGES = 8;
+const MAX_IMAGE_CHARACTERS = 4_000_000;
+const IMAGE_DATA_URL = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
 // A model that is not loaded yet can take a while to start answering.
 const FIRST_RESPONSE_TIMEOUT_MS = 180_000;
 const MODELS_TIMEOUT_MS = 8_000;
@@ -22,6 +28,8 @@ export type AiChatErrorCode =
   | "aichat_not_configured"
   | "aichat_invalid_config"
   | "aichat_invalid_messages"
+  | "aichat_invalid_mode"
+  | "aichat_no_vision_model"
   | "aichat_unreachable"
   | "aichat_timeout"
   | "aichat_upstream_error";
@@ -33,7 +41,12 @@ export class AiChatError extends Error {
   }
 }
 
-export interface AiChatMessage { role: "user" | "assistant"; content: string }
+export interface AiChatMessage {
+  role: "user" | "assistant";
+  content: string;
+  /** Photos sent with a user message, as image data URLs. */
+  images?: string[];
+}
 export interface AiChatStatus {
   baseUrl: string;
   model: string;
@@ -70,23 +83,42 @@ export function aiChatStatus(): AiChatStatus {
  * server without that API, the configured model is used and the server loads
  * it on demand.
  */
-export async function resolveAiChatModel(status: AiChatStatus, signal?: AbortSignal): Promise<string> {
-  if (!status.preferLoaded) return status.model;
+export async function resolveAiChatModel(status: AiChatStatus, signal?: AbortSignal, needsVision = false): Promise<string> {
+  if (!status.preferLoaded && !needsVision) return status.model;
+  const models = await lmStudioModels(status.baseUrl, signal);
+  // No load-state API (another OpenAI-compatible server): the configured model.
+  if (!models) return status.model;
+  const loaded = models.filter((model) => model.state === "loaded" && (model.type === "llm" || model.type === "vlm"));
+  if (needsVision) {
+    // Photos need a vision model. One that is not loaded is never requested
+    // here, so a chat doesn't start loading a model while someone switches
+    // models in LM Studio; the exception is a vision model chosen in the
+    // settings with "use the loaded model" turned off.
+    const configured = models.find((model) => model.id === status.model);
+    if (configured?.type === "vlm" && (configured.state === "loaded" || !status.preferLoaded)) return status.model;
+    const vision = loaded.find((model) => model.type === "vlm");
+    if (vision) return vision.id;
+    throw new AiChatError("aichat_no_vision_model", "Photos need a vision model, and none is loaded in LM Studio", 409);
+  }
+  if (loaded.some((model) => model.id === status.model)) return status.model;
+  return loaded[0]?.id ?? status.model;
+}
+
+/** LM Studio's own model list with load states, or null when the server has no such API. */
+async function lmStudioModels(baseUrl: string, signal?: AbortSignal): Promise<Array<{ id: string; state: unknown; type: unknown }> | null> {
   try {
     const timeout = AbortSignal.timeout(LOADED_MODELS_TIMEOUT_MS);
-    const response = await fetch(`${status.baseUrl}/api/v0/models`, {
+    const response = await fetch(`${baseUrl}/api/v0/models`, {
       headers: { Accept: "application/json" },
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
-    if (!response.ok) return status.model;
+    if (!response.ok) return null;
     const body = await response.json() as { data?: Array<{ id?: unknown; state?: unknown; type?: unknown }> };
-    const loaded = (body.data ?? [])
-      .filter((model) => model?.state === "loaded" && (model.type === "llm" || model.type === "vlm") && typeof model.id === "string")
-      .map((model) => model.id as string);
-    if (loaded.includes(status.model)) return status.model;
-    return loaded[0] ?? status.model;
+    return (body.data ?? [])
+      .filter((model) => typeof model?.id === "string")
+      .map((model) => ({ id: model.id as string, state: model.state, type: model.type }));
   } catch {
-    return status.model;
+    return null;
   }
 }
 
@@ -99,15 +131,41 @@ export async function saveAiChatConfig(input: { baseUrl?: unknown; model?: unkno
   return aiChatStatus();
 }
 
+export interface AiChatAccess {
+  status: AiChatStatus;
+  modes: AiChatMode[];
+  /** A child profile that may chat only in modes open to child profiles. */
+  childModesOnly: boolean;
+}
+
 /** Plugin, profile and configuration checks shared by every chat request. */
-export async function assertAiChatAccess(userId: number): Promise<AiChatStatus> {
+export async function assertAiChatAccess(userId: number): Promise<AiChatAccess> {
   if (!pluginEnabled("aichat")) throw new AiChatError("aichat_disabled", "AI chat is turned off", 404);
+  const modes = aiChatModes();
+  let childModesOnly = false;
   if (getSetting("plugin_aichat_allow_child_profiles") !== "1" && await isChildUser(userId)) {
-    throw new AiChatError("aichat_child_blocked", "AI chat is not available to child profiles", 403);
+    if (!modes.some((mode) => mode.allowChildProfiles)) {
+      throw new AiChatError("aichat_child_blocked", "AI chat is not available to child profiles", 403);
+    }
+    childModesOnly = true;
   }
   const status = aiChatStatus();
   if (!status.configured) throw new AiChatError("aichat_not_configured", "AI chat has no server or model configured", 409);
-  return status;
+  return { status, modes, childModesOnly };
+}
+
+/** The mode a chat request names, checked against what this profile may use. */
+export function chatMode(access: AiChatAccess, modeId: unknown): AiChatMode | null {
+  if (modeId === undefined || modeId === null || modeId === "") {
+    if (access.childModesOnly) throw new AiChatError("aichat_child_blocked", "Child profiles can chat only in a mode opened to them", 403);
+    return null;
+  }
+  const mode = access.modes.find((item) => item.id === modeId);
+  if (!mode) throw new AiChatError("aichat_invalid_mode", "This mode no longer exists", 409);
+  if (access.childModesOnly && !mode.allowChildProfiles) {
+    throw new AiChatError("aichat_child_blocked", "This mode is not available to child profiles", 403);
+  }
+  return mode;
 }
 
 function connectionError(error: unknown, baseUrl: string, timedOut: boolean): AiChatError {
@@ -136,16 +194,28 @@ export async function listAiChatModels(baseUrlOverride?: unknown): Promise<strin
 
 export function normalizeAiChatMessages(value: unknown): AiChatMessage[] {
   if (!Array.isArray(value) || value.length === 0) throw new AiChatError("aichat_invalid_messages", "Send at least one message");
+  let imageCount = 0;
   const messages = value.slice(-AI_CHAT_MAX_MESSAGES).map((entry) => {
     const role = (entry as { role?: unknown })?.role;
     const content = (entry as { content?: unknown })?.content;
+    const images = (entry as { images?: unknown })?.images;
     if ((role !== "user" && role !== "assistant") || typeof content !== "string") {
       throw new AiChatError("aichat_invalid_messages", "Messages must have a user or assistant role and text content");
     }
-    return { role, content } as AiChatMessage;
+    if (images === undefined || (Array.isArray(images) && images.length === 0)) return { role, content } as AiChatMessage;
+    if (role !== "user" || !Array.isArray(images) || images.length > AI_CHAT_MAX_IMAGES_PER_MESSAGE
+      || images.some((image) => typeof image !== "string" || image.length > MAX_IMAGE_CHARACTERS || !IMAGE_DATA_URL.test(image))) {
+      throw new AiChatError("aichat_invalid_messages", `Photos must be JPEG, PNG or WebP images, at most ${AI_CHAT_MAX_IMAGES_PER_MESSAGE} per message`);
+    }
+    imageCount += images.length;
+    return { role, content, images } as AiChatMessage;
   });
-  if (messages[messages.length - 1].role !== "user" || !messages[messages.length - 1].content.trim()) {
-    throw new AiChatError("aichat_invalid_messages", "The last message must be a non-empty user message");
+  if (imageCount > AI_CHAT_MAX_IMAGES) {
+    throw new AiChatError("aichat_invalid_messages", `A conversation can hold at most ${AI_CHAT_MAX_IMAGES} photos; start a new chat`);
+  }
+  const last = messages[messages.length - 1];
+  if (last.role !== "user" || (!last.content.trim() && !last.images?.length)) {
+    throw new AiChatError("aichat_invalid_messages", "The last message must be a user message with text or a photo");
   }
   if (messages.reduce((total, message) => total + message.content.length, 0) > AI_CHAT_MAX_CHARACTERS) {
     throw new AiChatError("aichat_invalid_messages", "The conversation is too long; start a new chat");
@@ -179,7 +249,15 @@ export async function* readChatCompletionStream(body: ReadableStream<Uint8Array>
 }
 
 /** Streams the assistant reply for a conversation, piece by piece. */
-export async function* streamAiChatReply(status: AiChatStatus, messages: AiChatMessage[], signal: AbortSignal): AsyncGenerator<string> {
+/** The messages as the OpenAI-style API takes them: a system message for the mode, image parts for photos. */
+export function upstreamAiChatMessages(messages: AiChatMessage[], instructions?: string): unknown[] {
+  const converted = messages.map(({ role, content, images }) => images?.length
+    ? { role, content: [...(content.trim() ? [{ type: "text", text: content }] : []), ...images.map((url) => ({ type: "image_url", image_url: { url } }))] }
+    : { role, content });
+  return instructions ? [{ role: "system", content: instructions }, ...converted] : converted;
+}
+
+export async function* streamAiChatReply(status: AiChatStatus, messages: AiChatMessage[], signal: AbortSignal, instructions?: string): AsyncGenerator<string> {
   // The timeout covers only the wait for the first response; a long answer may
   // stream for longer than that once it has started.
   const firstResponse = new AbortController();
@@ -189,7 +267,7 @@ export async function* streamAiChatReply(status: AiChatStatus, messages: AiChatM
     response = await fetch(`${status.baseUrl}/v1/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-      body: JSON.stringify({ model: status.model, messages, stream: true }),
+      body: JSON.stringify({ model: status.model, messages: upstreamAiChatMessages(messages, instructions), stream: true }),
       signal: AbortSignal.any([signal, firstResponse.signal]),
     });
   } catch (error) {

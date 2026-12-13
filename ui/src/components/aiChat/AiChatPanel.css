@@ -14,6 +14,13 @@
   font-size: .9em;
 }
 
+.ai-chat-toolbar-start {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
 .ai-chat-model {
   min-width: 0;
   overflow: hidden;
@@ -32,6 +39,11 @@
   flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-3) 0 var(--space-4);
+}
+
+/* Scrolled to after each change; keeps the newest message clear of the sticky composer. */
+.ai-chat-log-end {
+  scroll-margin-bottom: 9rem;
 }
 
 .ai-chat-turn {
@@ -152,6 +164,46 @@
   gap: var(--space-2);
   padding: var(--space-3) 0 calc(var(--space-3) + var(--safe-bottom, 0px));
   background: var(--bg);
+}
+
+/* Photos: in a sent message, and waiting to be sent above the composer. */
+.ai-chat-photos,
+.ai-chat-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ai-chat-photos {
+  margin-bottom: var(--space-2);
+}
+
+.ai-chat-photo {
+  display: block;
+  max-width: 100%;
+  max-height: 240px;
+  border-radius: 10px;
+  object-fit: contain;
+}
+
+.ai-chat-attachments {
+  padding-top: var(--space-2);
+}
+
+.ai-chat-attachment {
+  position: relative;
+}
+
+.ai-chat-attachment .ai-chat-photo {
+  width: 88px;
+  height: 88px;
+  object-fit: cover;
+}
+
+.ai-chat-attachment-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
 }
 
 .ai-chat-input {
