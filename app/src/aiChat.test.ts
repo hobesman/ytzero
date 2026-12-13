@@ -30,7 +30,7 @@ describe("AI chat plugin", () => {
 
   test("lists chat models without embedding models and stores the address without /v1", () => {
     expect(result.models).toEqual({ models: ["qwen-test"] });
-    expect(result.saved).toEqual({ baseUrl: result.fakeUrl, model: "qwen-test", configured: true, preferLoaded: true });
+    expect(result.saved).toEqual({ baseUrl: result.fakeUrl, model: "qwen-test", configured: true, preferLoaded: true, modes: [] });
     expect(result.childConfigChange).toBe(403);
   });
 
@@ -56,6 +56,36 @@ describe("AI chat plugin", () => {
     expect(result.loadedChoice.onlyEmbeddingLoaded).toEqual(chosen);
     expect(result.loadedChoice.noLoadStateApi).toEqual(chosen);
     expect(result.preferLoadedOff).toEqual(chosen);
+  });
+
+  test("sends photos as image parts, only to a vision model that is already loaded", () => {
+    const photo = "data:image/jpeg;base64,/9j/AAAA";
+    expect(result.visionLoaded.error).toBeUndefined();
+    expect(result.visionLoaded.sent.model).toBe("qwen-vision");
+    expect(result.visionLoaded.sent.messages).toEqual([{ role: "user", content: [{ type: "text", text: "Check my work" }, { type: "image_url", image_url: { url: photo } }] }]);
+    expect(result.noVisionLoaded).toEqual({ sent: null, error: "aichat_no_vision_model" });
+    expect(result.photoOnly).toBe(200);
+    expect(result.badPhoto).toEqual({ status: 400, code: "aichat_invalid_messages" });
+    expect(result.tooManyPhotos).toEqual({ status: 400, code: "aichat_invalid_messages" });
+    expect(result.assistantPhoto).toEqual({ status: 400, code: "aichat_invalid_messages" });
+  });
+
+  test("adds a mode's instructions as the system message", () => {
+    expect(result.invalidModes).toEqual({ status: 400, code: "aichat_invalid_mode" });
+    expect(result.savedModes.map((mode: any) => mode.name)).toEqual(["Math tutor", "Editor"]);
+    expect(result.savedModes[0].id).toMatch(/^mode-/);
+    expect(result.modeUpstream).toEqual([{ role: "system", content: "Give hints, not answers." }, { role: "user", content: "Say hello" }]);
+    expect(result.unknownMode).toEqual({ status: 409, code: "aichat_invalid_mode" });
+  });
+
+  test("lets a child profile use only the modes opened to child profiles, without their instructions", () => {
+    expect(result.childConfig.access).toBe("ok");
+    expect(result.childConfig.childModesOnly).toBe(true);
+    expect(result.childConfig.modes).toEqual([{ id: result.savedModes[0].id, name: "Math tutor" }]);
+    expect(result.childNoMode).toEqual({ status: 403, code: "aichat_child_blocked" });
+    expect(result.childGrownUpMode).toEqual({ status: 403, code: "aichat_child_blocked" });
+    expect(result.childTutorStatus).toBe(200);
+    expect(result.adminConfigModes[1].instructions).toBe("Edit text.");
   });
 
   test("rejects system messages, oversized conversations and non-http addresses", () => {

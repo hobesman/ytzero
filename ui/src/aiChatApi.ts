@@ -9,8 +9,23 @@ export interface AiChatStatus {
   preferLoaded?: boolean;
   /** "ok", or the error code that would refuse this profile's chat (config GET only). */
   access?: string;
+  /** A child profile that may chat only in modes open to child profiles. */
+  childModesOnly?: boolean;
+  /** Administrators get every mode with its instructions; others get names only. */
+  modes?: AiChatMode[];
 }
-export interface AiChatMessage { role: "user" | "assistant"; content: string }
+export interface AiChatMode {
+  id: string;
+  name: string;
+  instructions?: string;
+  allowChildProfiles?: boolean;
+}
+export interface AiChatMessage {
+  role: "user" | "assistant";
+  content: string;
+  /** Photos sent with a user message, as image data URLs. */
+  images?: string[];
+}
 
 export class AiChatStreamError extends Error {
   constructor(message: string, readonly code: string, readonly baseUrl?: string) {
@@ -21,7 +36,7 @@ export class AiChatStreamError extends Error {
 
 export const aiChatApi = {
   config: () => http<AiChatStatus>("/plugins/aichat/config"),
-  updateConfig: (body: { baseUrl?: string; model?: string }) =>
+  updateConfig: (body: { baseUrl?: string; model?: string; modes?: Array<Omit<AiChatMode, "id"> & { id?: string }> }) =>
     http<AiChatStatus>("/plugins/aichat/config", { method: "PUT", body: JSON.stringify(body) }),
   models: (baseUrl: string) =>
     http<{ models: string[] }>("/plugins/aichat/models", { method: "POST", body: JSON.stringify({ baseUrl }) }),
@@ -49,11 +64,11 @@ export function parseServerSentEvents(buffer: string): { events: Array<{ event: 
  * Resolves when the reply is complete; rejects with AiChatStreamError or
  * ApiError. Aborting `signal` stops the reply on the server too.
  */
-export async function streamAiChat(messages: AiChatMessage[], onText: (text: string) => void, signal: AbortSignal, onModel?: (model: string) => void): Promise<void> {
+export async function streamAiChat(messages: AiChatMessage[], onText: (text: string) => void, signal: AbortSignal, onModel?: (model: string) => void, modeId?: string): Promise<void> {
   const response = await apiFetch("/api/plugins/aichat/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-    body: JSON.stringify({ messages }),
+    body: JSON.stringify({ messages, modeId }),
     signal,
   });
   if (!response.ok || !response.body) {

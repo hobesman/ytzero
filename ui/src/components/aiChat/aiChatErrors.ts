@@ -23,6 +23,8 @@ export function aiChatErrorMessage(t: Translate, error: unknown, baseUrl: string
     case "aichat_disabled": return t("aiChatDisabled");
     case "aichat_invalid_config": return t("aiChatErrorInvalidUrl");
     case "aichat_invalid_messages": return t("aiChatErrorTooLong");
+    case "aichat_no_vision_model": return t("aiChatErrorNoVisionModel");
+    case "aichat_invalid_mode": return t("aiChatErrorInvalidMode");
     default: return t("aiChatErrorGeneric");
   }
 }
