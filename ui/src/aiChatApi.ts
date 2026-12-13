@@ -13,6 +13,26 @@ export interface AiChatStatus {
   childModesOnly?: boolean;
   /** Administrators get every mode with its instructions; others get names only. */
   modes?: AiChatMode[];
+  /** Whether this profile's chats are saved for the administrator (config GET only). */
+  saved?: boolean;
+}
+export interface SavedAiChatSummary {
+  id: string;
+  userId: number;
+  profileName: string;
+  modeName: string;
+  startedAt: string;
+  updatedAt: string;
+  messageCount: number;
+  hasPhotos: boolean;
+  preview: string;
+}
+export interface SavedAiChatMessage {
+  role: "user" | "assistant";
+  content: string;
+  images: string[];
+  model: string | null;
+  createdAt: string;
 }
 export interface AiChatMode {
   id: string;
@@ -40,6 +60,17 @@ export const aiChatApi = {
     http<AiChatStatus>("/plugins/aichat/config", { method: "PUT", body: JSON.stringify(body) }),
   models: (baseUrl: string) =>
     http<{ models: string[] }>("/plugins/aichat/models", { method: "POST", body: JSON.stringify({ baseUrl }) }),
+  savedChats: (filter: { userId?: number; before?: string }) => {
+    const query = new URLSearchParams();
+    if (filter.userId) query.set("userId", String(filter.userId));
+    if (filter.before) query.set("before", filter.before);
+    const suffix = query.toString() ? `?${query}` : "";
+    return http<{ conversations: SavedAiChatSummary[]; more: boolean; profiles: Array<{ id: number; name: string }> }>(`/plugins/aichat/conversations${suffix}`);
+  },
+  savedChat: (id: string) =>
+    http<{ conversation: SavedAiChatSummary; messages: SavedAiChatMessage[] }>(`/plugins/aichat/conversations/${encodeURIComponent(id)}`),
+  deleteSavedChat: (id: string) =>
+    http<{ ok: true }>(`/plugins/aichat/conversations/${encodeURIComponent(id)}`, { method: "DELETE" }),
 };
 
 /** Splits a server-sent-event body into `{ event, data }` records. */
@@ -64,11 +95,19 @@ export function parseServerSentEvents(buffer: string): { events: Array<{ event: 
  * Resolves when the reply is complete; rejects with AiChatStreamError or
  * ApiError. Aborting `signal` stops the reply on the server too.
  */
-export async function streamAiChat(messages: AiChatMessage[], onText: (text: string) => void, signal: AbortSignal, onModel?: (model: string) => void, modeId?: string): Promise<void> {
+export async function streamAiChat(messages: AiChatMessage[], onText: (text: string) => void, signal: AbortSignal, options: {
+  modeId?: string;
+  /** The saved conversation this continues, as the server named it. */
+  conversationId?: string;
+  onModel?: (model: string) => void;
+  /** The server names the saved conversation when this profile's chats are saved. */
+  onConversation?: (id: string) => void;
+} = {}): Promise<void> {
+  const { modeId, conversationId, onModel, onConversation } = options;
   const response = await apiFetch("/api/plugins/aichat/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-    body: JSON.stringify({ messages, modeId }),
+    body: JSON.stringify({ messages, modeId, conversationId }),
     signal,
   });
   if (!response.ok || !response.body) {
@@ -83,9 +122,10 @@ export async function streamAiChat(messages: AiChatMessage[], onText: (text: str
     const parsed = parseServerSentEvents(buffer + value);
     buffer = parsed.rest;
     for (const { event, data } of parsed.events) {
-      const payload = JSON.parse(data) as { text?: string; model?: string; code?: string; error?: string; baseUrl?: string };
+      const payload = JSON.parse(data) as { text?: string; model?: string; id?: string; code?: string; error?: string; baseUrl?: string };
       if (event === "delta" && payload.text) onText(payload.text);
       else if (event === "model" && payload.model) onModel?.(payload.model);
+      else if (event === "conversation" && payload.id) onConversation?.(payload.id);
       else if (event === "error") throw new AiChatStreamError(payload.error ?? "", payload.code ?? "aichat_upstream_error", payload.baseUrl);
       else if (event === "done") return;
     }

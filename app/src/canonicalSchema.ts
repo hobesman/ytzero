@@ -10,6 +10,7 @@ export const CANONICAL_SCHEMA_FILES = [
   "app/src/musicSchema.sql",
   "app/src/publicShareSchema.sql",
   "app/src/alexaSchema.sql",
+  "app/src/aiChatSchema.sql",
 ] as const;
 
 export type CanonicalSchemaFile = (typeof CANONICAL_SCHEMA_FILES)[number];

@@ -112,7 +112,69 @@ const childTutorStatus = childTutor.status;
 await childTutor.text();
 const adminConfigModes = ((await (await request("/plugins/aichat/config")).json()) as any).modes;
 await setPluginSettings(1, "aichat", { allow_child_profiles: 1 });
-const childAllowed = (await chat(hello, child.id)).status;
+const childAllowedResponse = await chat(hello, child.id);
+const childAllowed = childAllowedResponse.status;
+await childAllowedResponse.text();
+
+// Saved chats: every profile's by default, reviewable only by the administrator.
+const conversationIn = (text: string) => /event: conversation\ndata: \{"id":"([^"]+)"\}/.exec(text)?.[1] ?? null;
+const chatSaved = async (body: unknown, profile = 1) => (await request("/plugins/aichat/chat", { method: "POST", body: JSON.stringify(body) }, profile)).text();
+const savedConfig = async (profile: number) => ((await (await request("/plugins/aichat/config", {}, profile)).json()) as any).saved;
+const savedChatsBefore = savedConfig(1);
+const firstText = await chatSaved({ messages: hello, modeId: savedModes[0].id });
+const conversationA = conversationIn(firstText);
+lmStudioModels = [{ id: "qwen-vision", type: "vlm", state: "loaded" }];
+const continuedText = await chatSaved({
+  messages: [...hello, { role: "assistant", content: "Hello" }, { role: "user", content: "Check this", images: [photo] }],
+  modeId: savedModes[0].id,
+  conversationId: conversationA,
+});
+lmStudioModels = null;
+const continuedId = conversationIn(continuedText);
+const savedA = await (await request(`/plugins/aichat/conversations/${conversationA}`)).json();
+// A conversation id belonging to another profile starts a new conversation instead.
+const childTakeover = conversationIn(await chatSaved({ messages: hello, conversationId: conversationA }, child.id));
+const savedAAfterTakeover = ((await (await request(`/plugins/aichat/conversations/${conversationA}`)).json()) as any).messages.length;
+const childReview = {
+  list: (await request("/plugins/aichat/conversations", {}, child.id)).status,
+  one: (await request(`/plugins/aichat/conversations/${conversationA}`, {}, child.id)).status,
+  remove: (await request(`/plugins/aichat/conversations/${conversationA}`, { method: "DELETE" }, child.id)).status,
+};
+const childList = await (await request(`/plugins/aichat/conversations?userId=${child.id}`)).json() as any;
+const allList = await (await request("/plugins/aichat/conversations")).json() as any;
+// A request that fails before reaching the model saves nothing.
+lmStudioModels = [{ id: "qwen-vision", type: "vlm", state: "not-loaded" }];
+const failedId = conversationIn(await chatSaved({ messages: [{ role: "user", content: "x", images: [photo] }] }));
+lmStudioModels = null;
+// Only child profiles' chats.
+await setPluginSettings(1, "aichat", { save_child_chats_only: 1 });
+const childOnly = {
+  adminSaved: await savedConfig(1),
+  childSaved: await savedConfig(child.id),
+  adminConversation: conversationIn(await chatSaved({ messages: hello })),
+  childConversation: Boolean(conversationIn(await chatSaved({ messages: hello }, child.id))),
+};
+await setPluginSettings(1, "aichat", { save_child_chats_only: 0 });
+const deleted = {
+  first: (await request(`/plugins/aichat/conversations/${conversationA}`, { method: "DELETE" })).status,
+  read: (await request(`/plugins/aichat/conversations/${conversationA}`)).status,
+  again: (await request(`/plugins/aichat/conversations/${conversationA}`, { method: "DELETE" })).status,
+};
+const savedChats = {
+  savedBefore: await savedChatsBefore,
+  conversationA,
+  continuedId,
+  savedA,
+  childTakeover,
+  savedAAfterTakeover,
+  childReview,
+  childList,
+  allProfiles: allList.profiles,
+  allCount: allList.conversations.length,
+  failedId,
+  childOnly,
+  deleted,
+};
 
 // A port nothing listens on: the error arrives inside the event stream.
 fake.stop(true);
@@ -155,6 +217,8 @@ console.log(`RESULT ${JSON.stringify({
   invalidChat,
   childBlocked,
   childAllowed,
+  savedChats,
+  childId: child.id,
   unreachableText,
   invalidUrlCode,
   tooLongCode,

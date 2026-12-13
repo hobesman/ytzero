@@ -1,0 +1,23 @@
+.ai-chat-saved-dialog {
+  width: min(760px, calc(100vw - 24px));
+}
+
+.ai-chat-saved-dialog .ai-chat-log {
+  padding-bottom: 0;
+}
+
+.ai-chat-saved-confirm {
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-chat-saved-photos {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ai-chat-saved-photos svg {
+  width: 12px;
+  height: 12px;
+}

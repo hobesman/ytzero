@@ -261,7 +261,7 @@ export const PLUGIN_BACKUP_ADAPTERS: readonly PortablePluginBackupAdapter[] = [
   settingsOnlyAdapter("tubearchivist", ["sync_interval_minutes", "sync_watched"]),
   // The LM Studio address and model are machine-bound (aiChat.ts); only the
   // policies and the instruction modes travel.
-  withAiChatModesBackup(settingsOnlyAdapter("aichat", ["allow_child_profiles", "prefer_loaded_model"])),
+  withAiChatModesBackup(settingsOnlyAdapter("aichat", ["allow_child_profiles", "prefer_loaded_model", "save_child_chats_only"])),
   {
     id: "social",
     scope: "instance",

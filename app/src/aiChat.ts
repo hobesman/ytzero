@@ -6,7 +6,7 @@ import { aiChatModes, type AiChatMode } from "./aiChatModes";
 // AI chat relays a conversation to an OpenAI-compatible server such as
 // LM Studio. The browser never talks to that server: the address is a LAN
 // location of this installation, so it and the chosen model are machine-bound
-// configuration and stay out of portable backups. Conversations are not stored.
+// configuration and stay out of portable backups. Saved conversations live in aiChatHistory.ts.
 
 const BASE_URL_KEY = "plugin_aichat_base_url";
 const MODEL_KEY = "plugin_aichat_model";

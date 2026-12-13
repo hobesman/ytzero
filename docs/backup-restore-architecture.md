@@ -919,15 +919,20 @@ it in `configuration_required` state and performs no network request until an
 administrator configures local credentials.
 
 The AI chat adapter (schema version 2) exports the portable
-`allow_child_profiles` and `prefer_loaded_model` policies and the instruction
-modes (`plugin_aichat_modes`: id, name, instructions and the per-mode
-child-profile switch), all portable configuration. Restoring a version 1 payload,
-which has no `modes`, leaves the current modes unchanged; a payload with modes
-replaces them.
+`allow_child_profiles`, `prefer_loaded_model` and `save_child_chats_only`
+policies and the instruction modes (`plugin_aichat_modes`: id, name,
+instructions and the per-mode child-profile switch), all portable
+configuration. Restoring a version 1 payload, which has no `modes`, leaves the
+current modes unchanged; a payload with modes replaces them. A payload without
+`save_child_chats_only` (written before that setting existed) leaves it
+unchanged.
 `plugin_aichat_base_url` (the LM Studio address) and `plugin_aichat_model` (a
-model installed on that machine) are machine-bound and excluded. Conversations,
-including photos attached to them, are transient page state in the browser and
-are never stored on the server.
+model installed on that machine) are machine-bound and excluded. The
+conversation in the chat page is transient browser state. Saved conversations
+(`ai_chat_conversations` and `ai_chat_messages`, photos included as data URLs)
+are personal state kept on this installation only, as a review log for the
+administrator: they are excluded from every portable archive, have no restore
+path, and are deleted with their profile.
 Restoring an enabled AI chat plugin leaves it unconfigured until an
 administrator sets the address and model on the new installation.
 

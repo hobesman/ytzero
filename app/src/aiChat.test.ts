@@ -99,6 +99,43 @@ describe("AI chat plugin", () => {
     expect(result.childAllowed).toBe(200);
   });
 
+  test("saves each conversation once, with its mode, photos and the answering model", () => {
+    const saved = result.savedChats;
+    expect(saved.savedBefore).toBe(true);
+    expect(saved.conversationA).toMatch(/^chat-[0-9a-f-]{36}$/);
+    expect(saved.continuedId).toBe(saved.conversationA);
+    expect(saved.savedA.conversation).toMatchObject({ id: saved.conversationA, userId: 1, modeName: "Math tutor", messageCount: 4, hasPhotos: true, preview: "Say hello" });
+    expect(saved.savedA.messages.map((message: any) => [message.role, message.content, message.images.length, message.model])).toEqual([
+      ["user", "Say hello", 0, null],
+      ["assistant", "Hello", 0, "qwen-test"],
+      ["user", "Check this", 1, null],
+      ["assistant", "Hello", 0, "qwen-vision"],
+    ]);
+  });
+
+  test("never lets another profile continue or read a saved conversation", () => {
+    const saved = result.savedChats;
+    expect(saved.childTakeover).toMatch(/^chat-/);
+    expect(saved.childTakeover).not.toBe(saved.conversationA);
+    expect(saved.savedAAfterTakeover).toBe(4);
+    expect(saved.childReview).toEqual({ list: 403, one: 403, remove: 403 });
+    expect(saved.childList.conversations.length).toBeGreaterThan(0);
+    expect(saved.childList.conversations.every((chat: any) => chat.userId === result.childId)).toBe(true);
+    expect(saved.allProfiles.map((profile: any) => profile.id).sort()).toEqual([1, result.childId].sort());
+  });
+
+  test("saves nothing for a request that never reached the model", () => {
+    expect(result.savedChats.failedId).toBeNull();
+  });
+
+  test("can save only child profiles' chats", () => {
+    expect(result.savedChats.childOnly).toEqual({ adminSaved: false, childSaved: true, adminConversation: null, childConversation: true });
+  });
+
+  test("deletes a saved conversation for good", () => {
+    expect(result.savedChats.deleted).toEqual({ first: 200, read: 404, again: 404 });
+  });
+
   test("reports an unreachable server inside the event stream with its address", () => {
     expect(result.unreachableText).toContain("event: error");
     expect(result.unreachableText).toContain('"code":"aichat_unreachable"');
