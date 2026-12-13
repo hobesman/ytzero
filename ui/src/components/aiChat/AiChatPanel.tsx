@@ -170,6 +170,8 @@ export function AiChatPanel({ isAdmin, size = "md", onActivity }: { isAdmin: boo
           options={modeOptions}
           onChange={setModeId}
           disabled={turns.length > 0 || modeOptions.length === 1}
+          align="start"
+          floating
         />}
         <span className="ai-chat-model">{status.preferLoaded
           ? t("aiChatModelLineLoaded", { model: status.model })
