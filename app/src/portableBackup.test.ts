@@ -27,6 +27,7 @@ const tagFilterVisibility = await import("./tagFilterVisibility");
 const tubeArchivist = await import("./tubeArchivist");
 const aiChat = await import("./aiChat");
 const aiChatModes = await import("./aiChatModes");
+const aiChatHistory = await import("./aiChatHistory");
 const { db, setSetting, setUserSetting, getSetting, getUserSetting, SETTING_DEFAULTS } = await import("./db");
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -237,23 +238,37 @@ describe("portable backup classification and restore", () => {
     expect(archiveText).toContain('"sync_watched":0');
   });
 
-  test("exports the AI chat policies and modes, never the LM Studio address or model", async () => {
+  test("exports the AI chat policies and modes, never the LM Studio address, model or saved chats", async () => {
     const baseUrl = "http://aichat-machine-sentinel.local:1234";
     const model = "AICHAT_MODEL_SENTINEL";
     await aiChat.saveAiChatConfig({ baseUrl, model });
-    await plugins.setPluginSettings(1, "aichat", { allow_child_profiles: 1 });
+    await plugins.setPluginSettings(1, "aichat", { allow_child_profiles: 1, save_child_chats_only: 1 });
     const [tutor] = await aiChatModes.saveAiChatModes([{ name: "Math tutor", instructions: "AICHAT_MODE_SENTINEL hints only", allowChildProfiles: true }]);
+    await aiChatHistory.saveAiChatConversation({
+      id: "chat-00000000-0000-4000-8000-000000000001",
+      userId: 1,
+      mode: tutor,
+      messages: [{ role: "user", content: "AICHAT_SAVED_CHAT_SENTINEL", images: ["data:image/jpeg;base64,QUlDSEFUX1BIT1RPX1NFTlRJTkVM"] }],
+      reply: "AICHAT_SAVED_REPLY_SENTINEL",
+      model: "qwen-test",
+    });
     const zip = await backup.createPortableBackup({ preset: "full" });
     const archiveText = [...backup.readPortableZip(zip).values()].map((bytes) => decoder.decode(bytes)).join("\n");
     expect(archiveText).not.toContain("aichat-machine-sentinel");
     expect(archiveText).not.toContain(model);
     expect(archiveText).toContain("AICHAT_MODE_SENTINEL");
+    expect(archiveText).not.toContain("AICHAT_SAVED_CHAT_SENTINEL");
+    expect(archiveText).not.toContain("AICHAT_SAVED_REPLY_SENTINEL");
+    expect(archiveText).not.toContain("QUlDSEFUX1BIT1RPX1NFTlRJTkVM");
 
     const adapter = plugins.PLUGIN_BACKUP_ADAPTERS.find((item) => item.id === "aichat" && item.scope === "instance");
     if (!adapter) throw new Error("AI chat backup adapter is missing");
     const payload = await adapter.export(1);
     expect(adapter.schemaVersion).toBe(2);
-    expect(payload).toEqual({ settings: { allow_child_profiles: 1, prefer_loaded_model: 1 }, modes: [tutor] });
+    expect(payload).toEqual({ settings: { allow_child_profiles: 1, prefer_loaded_model: 1, save_child_chats_only: 1 }, modes: [tutor] });
+    // A payload from before the setting existed leaves it unchanged.
+    await adapter.restore(1, { settings: { allow_child_profiles: 1 }, modes: [tutor] });
+    expect((await plugins.getPluginSettings(1, "aichat")).settings.save_child_chats_only).toBe(1);
     await plugins.setPluginSettings(1, "aichat", { allow_child_profiles: 0 });
     // A version 1 payload has no modes and leaves the current ones alone.
     await adapter.restore(1, { settings: { allow_child_profiles: 1, base_url: "http://restored.invalid" } });

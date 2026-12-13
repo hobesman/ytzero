@@ -24,11 +24,14 @@ interface ChatTurn {
   model?: string;
 }
 
-// The conversation lives in memory only: it survives moving between pages or
+// On this page the conversation lives in memory only (the server may keep a
+// copy for the administrator, see the config's `saved`): it survives moving between pages or
 // tabs and the wall tablet's idle screen, and is gone after a reload
 // (switching profile reloads the page too). Photos included.
 let savedTurns: ChatTurn[] = [];
 let savedModeId = "";
+// The server's id for this conversation when it saves this profile's chats.
+let conversationId: string | undefined;
 let nextTurnId = 1;
 
 /**
@@ -89,7 +92,12 @@ export function AiChatPanel({ isAdmin, size = "md", onActivity }: { isAdmin: boo
       await streamAiChat(messages, (text) => {
         activityRef.current?.();
         update((turn) => ({ ...turn, content: turn.content + text }));
-      }, controller.signal, (model) => update((turn) => ({ ...turn, model })), modeId || undefined);
+      }, controller.signal, {
+        modeId: modeId || undefined,
+        conversationId,
+        onModel: (model) => update((turn) => ({ ...turn, model })),
+        onConversation: (id) => { conversationId = id; },
+      });
       update((turn) => ({ ...turn, pending: false }));
     } catch (error) {
       if (controller.signal.aborted) update((turn) => ({ ...turn, pending: false, stopped: true }));
@@ -123,6 +131,7 @@ export function AiChatPanel({ isAdmin, size = "md", onActivity }: { isAdmin: boo
 
   const newChat = () => {
     abortRef.current?.abort();
+    conversationId = undefined;
     setTurns(() => []);
     setPhotos([]);
     setPhotoError(null);
@@ -180,7 +189,7 @@ export function AiChatPanel({ isAdmin, size = "md", onActivity }: { isAdmin: boo
       <Button size={size} leadingIcon={<SquarePen />} onClick={newChat} disabled={turns.length === 0}>{t("aiChatNewChat")}</Button>
     </div>
     <div className="ai-chat-log" aria-live="polite" aria-busy={streaming}>
-      {turns.length === 0 && <EmptyState compact icon={<MessageSquare />} title={t("aiChatEmptyTitle")} description={t("aiChatEmptyDescription")} />}
+      {turns.length === 0 && <EmptyState compact icon={<MessageSquare />} title={t("aiChatEmptyTitle")} description={t(status.saved ? "aiChatEmptyDescriptionSaved" : "aiChatEmptyDescription")} />}
       {turns.map((turn, index) => <article key={turn.id} className={`ai-chat-turn ai-chat-turn--${turn.role}`} aria-label={turn.role === "user" ? t("aiChatYou") : t("aiChatAssistant")}>
         {turn.role === "user"
           ? <div className="ai-chat-bubble">

@@ -215,6 +215,19 @@ export const AI_CHAT_SETTINGS: PluginSettingSource[] = [
     },
     defaultValue: 0,
   },
+  {
+    key: "save_child_chats_only",
+    type: "toggle",
+    scope: "global",
+    adminOnly: true,
+    label: { en: "Save only child profiles' chats", pl: "Zapisuj tylko czaty profili dziecięcych", de: "Nur Chats von Kinderprofilen speichern" },
+    description: {
+      en: "Chats are saved for the administrator to read under Saved chats. When this is on, other profiles' chats are not saved.",
+      pl: "Czaty są zapisywane, aby administrator mógł je przeczytać w sekcji Zapisane czaty. Gdy to jest włączone, czaty innych profili nie są zapisywane.",
+      de: "Chats werden gespeichert, damit der Administrator sie unter Gespeicherte Chats lesen kann. Wenn dies aktiv ist, werden Chats anderer Profile nicht gespeichert.",
+    },
+    defaultValue: 0,
+  },
 ];
 
 // Settings each plugin exposes through the generic plugin settings API.
@@ -330,9 +343,9 @@ export const PLUGIN_TEXT: Record<string, { name: LocalizedText; description: Loc
   aichat: {
     name: { en: "AI chat", pl: "Czat AI", de: "KI-Chat" },
     description: {
-      en: "Chat with a language model running in LM Studio on your network. Conversations stay in the browser tab and are not saved.",
-      pl: "Rozmawiaj z modelem językowym działającym w LM Studio w Twojej sieci. Rozmowy zostają w karcie przeglądarki i nie są zapisywane.",
-      de: "Chatte mit einem Sprachmodell, das in LM Studio in deinem Netzwerk läuft. Unterhaltungen bleiben im Browser-Tab und werden nicht gespeichert.",
+      en: "Chat with a language model running in LM Studio on your network. Chats are saved for the administrator to read.",
+      pl: "Rozmawiaj z modelem językowym działającym w LM Studio w Twojej sieci. Czaty są zapisywane, aby administrator mógł je przeczytać.",
+      de: "Chatte mit einem Sprachmodell, das in LM Studio in deinem Netzwerk läuft. Chats werden gespeichert, damit der Administrator sie lesen kann.",
     },
     permissions: {
       "write:external": { en: "sends your messages to the configured LM Studio server", pl: "wysyła Twoje wiadomości do skonfigurowanego serwera LM Studio", de: "sendet deine Nachrichten an den konfigurierten LM-Studio-Server" },

@@ -787,6 +787,31 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
       { kind: "sql", statement: "ALTER TABLE alexa_room_history ADD CONSTRAINT alexa_room_history_skill_check CHECK (skill IN ('music', 'video', 'books', 'movies'))" },
     ],
   },
+  {
+    version: 128,
+    name: "ai-chat-saved-conversations",
+    schemaHashes: {
+      "app/src/schema.sql": "cf2cc11b4a97a1ddfa26c59a70fe85d4def98829258b64228d591b0ee77e25ca",
+      "app/src/channelPostsSchema.sql": "70a7df33bf373524cf6cd0687e46d7987a7cd90a2619fd9586d12d6f940d45a5",
+      "app/src/tubeArchivistSchema.sql": "31e77b7af023276f38d1075b0a5a2197fef150513f010b90bab5909971871056",
+      "app/src/musicSchema.sql": "bd6ec87c97c08a627c413c0dc7c198c084ced480e6ef411dbd235013be16c507",
+      "app/src/publicShareSchema.sql": "607906c8adae087f6105876c76848ef1afebf180259cabee84ff2ddf203af1ae",
+      "app/src/alexaSchema.sql": "727f85974dd34e559e9d044c4d687b734085a55f98c95a2231044e6bd7f2f7bc",
+      "app/src/aiChatSchema.sql": "43897d509669764ca723af3ccd0d67308293d0149733ea44177aabea86a329f3",
+    },
+    sqlite: [
+      { kind: "sql", statement: "CREATE TABLE IF NOT EXISTS ai_chat_conversations (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, mode_id TEXT, mode_name TEXT NOT NULL DEFAULT '', started_at TEXT NOT NULL, updated_at TEXT NOT NULL)" },
+      { kind: "sql", statement: "CREATE INDEX IF NOT EXISTS idx_ai_chat_conversations_updated ON ai_chat_conversations(updated_at DESC)" },
+      { kind: "sql", statement: "CREATE INDEX IF NOT EXISTS idx_ai_chat_conversations_user ON ai_chat_conversations(user_id, updated_at DESC)" },
+      { kind: "sql", statement: "CREATE TABLE IF NOT EXISTS ai_chat_messages (conversation_id TEXT NOT NULL REFERENCES ai_chat_conversations(id) ON DELETE CASCADE, position INTEGER NOT NULL, role TEXT NOT NULL CHECK (role IN ('user', 'assistant')), content TEXT NOT NULL DEFAULT '', images_json TEXT NOT NULL DEFAULT '[]', model TEXT, created_at TEXT NOT NULL, PRIMARY KEY (conversation_id, position))" },
+    ],
+    postgres: [
+      { kind: "sql", statement: "CREATE TABLE IF NOT EXISTS ai_chat_conversations (id TEXT PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, mode_id TEXT, mode_name TEXT NOT NULL DEFAULT '', started_at TEXT NOT NULL, updated_at TEXT NOT NULL)" },
+      { kind: "sql", statement: "CREATE INDEX IF NOT EXISTS idx_ai_chat_conversations_updated ON ai_chat_conversations(updated_at DESC)" },
+      { kind: "sql", statement: "CREATE INDEX IF NOT EXISTS idx_ai_chat_conversations_user ON ai_chat_conversations(user_id, updated_at DESC)" },
+      { kind: "sql", statement: "CREATE TABLE IF NOT EXISTS ai_chat_messages (conversation_id TEXT NOT NULL REFERENCES ai_chat_conversations(id) ON DELETE CASCADE, position INTEGER NOT NULL, role TEXT NOT NULL CHECK (role IN ('user', 'assistant')), content TEXT NOT NULL DEFAULT '', images_json TEXT NOT NULL DEFAULT '[]', model TEXT, created_at TEXT NOT NULL, PRIMARY KEY (conversation_id, position))" },
+    ],
+  },
 ];
 
 function quoteIdentifier(identifier: string): string {

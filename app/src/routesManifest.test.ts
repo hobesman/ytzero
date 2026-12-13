@@ -109,7 +109,7 @@ describe("HTTP route manifest", () => {
       "GET /alexa/rooms/:room/history", "GET /alexa/rooms/:room/upcoming",
     ];
     for (const route of alexaRoomRoutes) expect(routes).toContain(route);
-    expect(routes).toHaveLength(350);
+    expect(routes).toHaveLength(353);
     expect(routes).toContain("GET /videos/:id/live-hls/:file");
     expect(routes).toContain(transcriptRoute);
     expect(routes).toContain(playbackAdjacentRoute);
@@ -134,7 +134,7 @@ describe("HTTP route manifest", () => {
     for (const route of childDownloadRequestRoutes) expect(routes).toContain(route);
     expect(routes).toContain("GET /plugins/tubearchivist/config");
     expect(routes).toContain("POST /plugins/tubearchivist/sync");
-    const aiChatRoutes = ["GET /plugins/aichat/config", "PUT /plugins/aichat/config", "POST /plugins/aichat/models", "POST /plugins/aichat/chat"];
+    const aiChatRoutes = ["GET /plugins/aichat/config", "PUT /plugins/aichat/config", "POST /plugins/aichat/models", "POST /plugins/aichat/chat", "GET /plugins/aichat/conversations", "GET /plugins/aichat/conversations/:id", "DELETE /plugins/aichat/conversations/:id"];
     for (const route of aiChatRoutes) expect(routes).toContain(route);
     const legacyRoutes = routes.filter((route) => route !== "GET /videos/:id/live-hls/:file" && route !== "PUT /channel-playlists/:id/sort" && route !== directHlsRoute && !nativePlaybackRoutes.includes(route) && route !== transcriptRoute && route !== playbackAdjacentRoute && route !== playbackUpcomingRoute && route !== liveAudioRoute && route !== vodAudioRoute && route !== retryAudioRoute && route !== directStreamRoute && route !== ytdlpConfigRoute && route !== ytdlpUpdateRoute && route !== importVideoRoute && route !== sessionPlaylistRoute && route !== clearVideoBookmarksRoute && route !== clusterStatusRoute && route !== followedPlaylistOfflinePolicyRoute && !feedBuilderRoutes.includes(route) && !accessControlRoutes.includes(route) && !notificationPreferenceRoutes.includes(route) && !publicShareManagementRoutes.includes(route) && !deviceAuthRoutes.includes(route) && !childDownloadRequestRoutes.includes(route) && !musicRoutes.includes(route) && !alexaRoomRoutes.includes(route) && !aiChatRoutes.includes(route));
     expect(createHash("sha256").update(legacyRoutes.join("\n")).digest("hex"))
