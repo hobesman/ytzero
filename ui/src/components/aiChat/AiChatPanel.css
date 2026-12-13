@@ -1,11 +1,20 @@
+/* Grows with the conversation rather than shrinking to its scroller, so the sticky
+   toolbar and composer have the whole conversation to stick within. */
 .ai-chat-panel {
   display: flex;
-  flex: 1;
+  flex: 1 0 auto;
   flex-direction: column;
   min-height: 0;
 }
 
+/* Stays in view while a long conversation scrolls, so New chat is always reachable.
+   A page whose scroller sits under a sticky bar sets --ai-chat-sticky-top. */
 .ai-chat-toolbar {
+  position: sticky;
+  top: var(--ai-chat-sticky-top, 0px);
+  z-index: 2;
+  padding: var(--space-2) 0;
+  background: var(--bg);
   display: flex;
   align-items: center;
   justify-content: space-between;
