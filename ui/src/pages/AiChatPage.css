@@ -4,4 +4,6 @@
   width: min(100%, 860px);
   min-height: calc(100dvh - var(--topbar-h, 56px) - var(--space-6));
   margin: 0 auto;
+  /* The page scrolls under the app's sticky top bar: keep the chat toolbar below it. */
+  --ai-chat-sticky-top: calc(var(--topbar-h, 56px) + var(--safe-top, 0px));
 }
