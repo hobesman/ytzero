@@ -1,7 +1,9 @@
 import { NativeModule, requireOptionalNativeModule } from "expo";
 import { Platform } from "react-native";
 
-declare class PictureInPictureModule extends NativeModule<{ onDismiss: () => void }> {}
+declare class PictureInPictureModule extends NativeModule<{ onDismiss: () => void }> {
+  isActive(): boolean;
+}
 
 const native = requireOptionalNativeModule<PictureInPictureModule>("YtZeroPictureInPicture");
 
@@ -15,4 +17,9 @@ export const leavesIntoPictureInPicture = !Platform.isTV;
 export function onPictureInPictureDismiss(listener: () => void): () => void {
   const subscription = native?.addListener("onDismiss", listener);
   return () => subscription?.remove();
+}
+
+/** Whether the app is floating in picture in picture right now, as Android reports it. */
+export function inPictureInPicture(): boolean {
+  try { return native?.isActive() ?? false; } catch { return false; }
 }
