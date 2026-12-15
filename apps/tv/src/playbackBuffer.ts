@@ -29,6 +29,12 @@ export type BufferedPlayback = {
   /** Whether playback is held up, and whether the viewer paused it there. */
   waitState: () => PlaybackWait;
   onWaitChange: (listener: () => void) => () => void;
+  /**
+   * Stops this entry without releasing its native player, so another video can
+   * load into it (see `PlaybackBuffer.handOver`). Returns the release of this
+   * video's ticket, for once the player has moved on to its next source.
+   */
+  surrender: () => () => void;
   /** The viewer's pause: nothing starts playback again, not even a reconnect, until resume(). */
   hold: () => void;
   /** The viewer's play: resumes, trying the server at once if the stream was lost. */
@@ -114,13 +120,13 @@ export class PlaybackBuffer {
     entry.player.bufferOptions = options;
   }
 
-  prepare(video: Video, position = resumePosition(video.watch_position, video.watch_duration, video.watched)): BufferedPlayback {
+  prepare(video: Video, position = resumePosition(video.watch_position, video.watch_duration, video.watched), adopted?: VideoPlayer): BufferedPlayback {
     const live = video.live_status === "live";
     if (live) position = 0;
     const existing = this.entries.get(video.video_id);
-    if (existing && !existing.error) return existing;
+    if (existing && !existing.error && !adopted) return existing;
     existing?.dispose();
-    const player = this.createPlayer();
+    const player = adopted ?? this.createPlayer();
     player.muted = true;
     const controller = new AbortController();
     let disposed = false;
@@ -288,6 +294,18 @@ export class PlaybackBuffer {
         })();
       }),
     ];
+    // Stops everything this entry runs on its player; the player itself is left as it is.
+    const stop = () => {
+      disposed = true;
+      if (this.activeEntry === entry) { this.activeEntry = null; this.playbackVersion++; }
+      controller.abort();
+      clearTimeout(timeout);
+      stopRenewing();
+      switchController?.abort();
+      listeners.forEach((listener) => listener.remove());
+      waitListeners.clear();
+      rejectReady(new Error("Playback buffer released"));
+    };
     const releaseTicket = (authorization: PlaybackTicket) => {
       void this.api.releasePlaybackTicket(video.video_id, authorization.ticket).catch(() => {});
     };
@@ -345,17 +363,17 @@ export class PlaybackBuffer {
         } else if (this.activeEntry === entry) void this.control.play(player).catch(() => {});
         emitWait();
       },
+      surrender: () => {
+        const authorization = ticket;
+        ticket = null;
+        if (this.entries.get(video.video_id) === entry) this.entries.delete(video.video_id);
+        stop();
+        return () => { if (authorization) releaseTicket(authorization); };
+      },
       dispose: () => {
         if (disposed) return;
-        disposed = true;
-        if (this.activeEntry === entry) { this.activeEntry = null; this.playbackVersion++; }
         void this.silence(player).catch(() => {});
-        controller.abort();
-        clearTimeout(timeout);
-        stopRenewing();
-        listeners.forEach((listener) => listener.remove());
-        waitListeners.clear();
-        rejectReady(new Error("Playback buffer released"));
+        stop();
         // Cancel source preparation now, then drain any replacement already
         // crossing the native bridge. Revoke authorization only after AVPlayer
         // has stopped using the asset; otherwise its last requests receive 401.
@@ -508,6 +526,19 @@ export class PlaybackBuffer {
     // Mute immediately, before waiting for a pause to cross the native bridge.
     player.muted = true;
     await this.control.pause(player);
+  }
+
+  /**
+   * Loads `video` into the native player `from` was using, which the view keeps
+   * showing: in picture in picture the floating window stays tied to that player
+   * (see TvNativePlayer's `advance`). `from` stops, and its ticket is released
+   * once the new video is ready or has failed.
+   */
+  handOver(from: BufferedPlayback, video: Video): BufferedPlayback {
+    const releaseTicket = from.surrender();
+    const next = this.prepare(video, undefined, from.player);
+    void next.ready.catch(() => {}).finally(releaseTicket);
+    return next;
   }
 
   /** Only the player attached to the visible view may acquire audio ownership. */

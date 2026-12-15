@@ -10,7 +10,8 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import java.lang.ref.WeakReference
 
 /**
- * Tells the app when the viewer closes the picture-in-picture window.
+ * Tells the app when the viewer closes the picture-in-picture window, and whether
+ * the app is in picture in picture now.
  *
  * expo-video moves a playing video into picture in picture when the viewer leaves
  * the app, and the player keeps playing in the background after the window closes.
@@ -53,6 +54,12 @@ class YtZeroPictureInPictureModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("YtZeroPictureInPicture")
     Events("onDismiss")
+    // Asked when a video ends: expo-video's start and stop events reach the app as
+    // view events, and the app can miss one; the activity itself knows its mode.
+    Function("isActive") {
+      val activity = attached.get() ?: appContext.currentActivity
+      activity?.isInPictureInPictureMode ?: false
+    }
     OnCreate { attach() }
     OnActivityEntersForeground { attach() }
     OnDestroy { detach() }
