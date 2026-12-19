@@ -4,3 +4,7 @@ export const leavesIntoPictureInPicture = false;
 export function onPictureInPictureDismiss(_listener: () => void): () => void {
   return () => {};
 }
+
+export function inPictureInPicture(): boolean {
+  return false;
+}

@@ -34,6 +34,8 @@ class FakePlayer {
   async replaceAsync(source: VideoSource | null) {
     this.source = source;
     if (!source) { this.status = "idle"; return; }
+    // ExoPlayer buffers a newly set source before it is ready, whatever played before it.
+    this.status = "loading";
     this.emit("sourceLoad", { videoSource: source, duration: this.duration, availableSubtitleTracks: [{ language: "pl", id: "polish" }] });
     if (this.autoReady) this.becomeReady();
   }
@@ -1028,5 +1030,53 @@ describe("expired playback tickets", () => {
       expect(player.playing).toBe(true);
       expect(failures).toEqual([]);
     } finally { pool.dispose(); await flush(); }
+  });
+});
+
+describe("handing a player over to the next video", () => {
+  test("the next video loads into the same native player, and the first one's ticket goes once it is ready", async () => {
+    const h = harness();
+    try {
+      const first = h.pool.prepare({ ...video("first"), is_short: 0 });
+      await first.ready;
+      expect(await h.pool.play(first)).toBe(true);
+      const player = h.players[0]!;
+      player.currentTime = 59;
+      h.players[0]!.autoReady = false;
+      const next = h.pool.handOver(first, { ...video("next"), is_short: 0 });
+      expect(next.player).toBe(first.player);
+      expect(h.players.length).toBe(1);
+      await flush();
+      // The first video's ticket outlives the switch until the new source is ready.
+      expect(h.released).toEqual([]);
+      player.becomeReady();
+      await next.ready;
+      await flush();
+      expect(h.released).toEqual(["first"]);
+      expect(h.issued).toEqual(["first", "next"]);
+      expect(await h.pool.play(next)).toBe(true);
+      expect(player.playing).toBe(true);
+      expect(player.muted).toBe(false);
+      expect(player.released).toBe(0);
+      // The first video no longer reacts to the shared player.
+      player.emit("statusChange", { status: "error", error: new Error("Response code: 403") });
+      expect(h.failures).toEqual(["next"]);
+    } finally { h.pool.dispose(); await flush(); }
+    // The player is released once, by the video that holds it now.
+    expect(h.players[0]!.released).toBe(1);
+  });
+
+  test("a player handed on from a failed video carries the next one", async () => {
+    const h = harness();
+    try {
+      const first = h.pool.prepare({ ...video("first"), is_short: 0 });
+      h.players[0]!.duration = 0;
+      await expect(first.ready).rejects.toThrow();
+      h.players[0]!.duration = 60;
+      const next = h.pool.handOver(first, { ...video("next"), is_short: 0 });
+      await next.ready;
+      expect(next.player).toBe(first.player);
+      expect(h.players[0]!.released).toBe(0);
+    } finally { h.pool.dispose(); await flush(); }
   });
 });

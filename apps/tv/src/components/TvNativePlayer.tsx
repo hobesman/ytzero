@@ -16,7 +16,7 @@ import { setSleepTimer, sleepCountdownLabel, sleepTimer, sleepTimerChoice, SLEEP
 import { TvChoiceSheet } from "./TvChoiceSheet";
 import { useMiniPlayerSlot, usePlayerWindowSlot } from "./MiniPlayerHost";
 import { setPhoneImmersive } from "../phoneOrientation";
-import { leavesIntoPictureInPicture, onPictureInPictureDismiss } from "../pictureInPicture";
+import { inPictureInPicture, leavesIntoPictureInPicture, onPictureInPictureDismiss } from "../pictureInPicture";
 import { TvMiniPlayer } from "./TvMiniPlayer";
 import { useFullscreenGestures } from "../phone/useFullscreenGestures";
 import { PlaybackWaitOverlay } from "./PlaybackWaitOverlay";
@@ -132,6 +132,8 @@ export function TvNativePlayer(props: Props) {
   const nextSelection = useRef<Video | undefined>(undefined);
   // While the video floats in picture in picture, the next one plays in place (see `advance`).
   const pictureInPicture = useRef(false);
+  // The same, for rendering: picture in picture stays armed while one video gives way to the next.
+  const [floating, setFloating] = useState(false);
   const failure = useRef<Failure | null>(null);
   const pendingSaves = useRef(new Set<Promise<PlaybackResult>>());
   const finishedSessions = useRef(new Map<string, Promise<PlaybackResult>>());
@@ -322,10 +324,32 @@ export function TvNativePlayer(props: Props) {
     switching.current = true;
     setSwitchingVideo(true);
     transitionLease.current = buffer.protect([current.entry.video.video_id, target.video_id]);
-    // A regular video closes this player and the next opens in a new one. Not in picture in
-    // picture: expo-video moves this VideoView's surface into the floating window and hides
-    // the rest of the app, so a new VideoView would play unseen behind a frozen last frame.
-    if ((current.entry.video.is_short !== 1 || target.is_short !== 1) && !pictureInPicture.current) {
+    // In picture in picture, expo-video has moved this VideoView's player view into the
+    // floating window and hidden the rest of the app. The next video loads into the same
+    // native player, so the window shows it: a new VideoView, or a new player in this one,
+    // left the window on the last frame of the video before. Android is asked as well as
+    // the start and stop events, which the app could miss.
+    const floatingNow = leavesIntoPictureInPicture && (pictureInPicture.current || inPictureInPicture());
+    if (floatingNow) {
+      await buffer.pause();
+      if (!alive.current || closing.current || failure.current || session.current !== current) return;
+      if (isChild) {
+        try { if ((await api.playbackRestriction()).locked) { fail("playbackRestricted"); return; } }
+        catch (cause) { fail("playbackRestricted", "restriction", cause); return; }
+      }
+      if (!alive.current || closing.current || failure.current || session.current !== current) return;
+      // The player is about to change videos: record where this one got to first.
+      const saving = finish(current);
+      const playedVideo = current.entry.video;
+      void saving.then((result) => { if (alive.current) latest.current.onProgress(playedVideo, result); });
+      const next = buffer.handOver(current.entry, target);
+      // begin() waits for the video to be ready, and reports a failure in the full player.
+      begin(next);
+      latest.current.onAdvance(next.video);
+      return;
+    }
+    // A regular video closes this player and the next opens in a new one.
+    if (current.entry.video.is_short !== 1 || target.is_short !== 1) {
       nextSelection.current = target;
       await exitPresentation();
       return;
@@ -645,9 +669,11 @@ export function TvNativePlayer(props: Props) {
     <VideoView ref={view} player={active?.player ?? null} style={styles.video} nativeControls contentFit="contain"
       fullscreenOptions={{ enable: presentsNativeFullscreen }} allowsPictureInPicture={false}
       // Leaving the app while a video plays floats it over other apps; a paused one stays behind.
-      startsPictureInPictureAutomatically={leavesIntoPictureInPicture && playing && presented && !error && !dismissing}
-      onPictureInPictureStart={() => { pictureInPicture.current = true; }}
-      onPictureInPictureStop={() => { pictureInPicture.current = false; }}
+      // While floating it stays on between videos: turning it off makes expo-video drop this
+      // view as the floating one, and leaving picture in picture would not put it back.
+      startsPictureInPictureAutomatically={leavesIntoPictureInPicture && (playing || floating) && presented && !error && !dismissing}
+      onPictureInPictureStart={() => { pictureInPicture.current = true; setFloating(true); }}
+      onPictureInPictureStop={() => { pictureInPicture.current = false; setFloating(false); }}
       buttonOptions={ownsSpeedControl ? { showSettings: false } : undefined}
       onFullscreenExit={() => {
         // On Android, leaving a fullscreen the viewer chose returns to the inline player.
