@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type { Video } from "./api";
 import { SESSION_PLAY_QUEUE_MAX_ITEMS, type PlaybackQueueContext } from "./playbackQueue";
 
@@ -68,3 +68,11 @@ export function removeFromSessionPlayQueue(videoId: string) { write(snapshot.fil
 export function clearSessionPlayQueue() { write([]); }
 export function subscribeSessionPlayQueue(listener: () => void) { listeners.add(listener); return () => listeners.delete(listener); }
 export function useSessionPlayQueue() { return useSyncExternalStore(subscribeSessionPlayQueue, sessionPlayQueueItems, () => []); }
+/** The watch page's queue, saying which video is open for "Play next" while it is. */
+export function useWatchedSessionPlayQueue(videoId: string | undefined) {
+  useEffect(() => {
+    setSessionPlayQueuePlaying(videoId ?? null);
+    return () => setSessionPlayQueuePlaying(null);
+  }, [videoId]);
+  return useSessionPlayQueue();
+}
