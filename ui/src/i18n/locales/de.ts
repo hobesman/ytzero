@@ -799,6 +799,8 @@ export const de: Locale = {
     sessionQueueAdd: "Zur Wiedergabewarteschlange hinzufügen",
     sessionQueueRemove: "Aus der Wiedergabewarteschlange entfernen",
     sessionQueueAdded: "Zur Wiedergabewarteschlange hinzugefügt",
+    sessionQueuePlayNext: "Als Nächstes abspielen",
+    sessionQueuePlayingNext: "Wird als Nächstes abgespielt",
     sessionQueueRemoved: "Aus der Wiedergabewarteschlange entfernt",
     sessionQueueEmpty: "Deine Wiedergabewarteschlange ist leer",
     sessionQueueClear: "Warteschlange leeren",

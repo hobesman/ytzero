@@ -64,8 +64,8 @@ export function useVideoActions({ api, actionConfig, video, onClose, onRemove, o
   }, [busy, close, view]);
 
   const actions = useMemo(
-    () => visibleTvVideoCardActions(actionConfig, currentVideo, Boolean(onRemove), queued),
-    [actionConfig, currentVideo, onRemove, queued],
+    () => visibleTvVideoCardActions(actionConfig, currentVideo, Boolean(onRemove), queued, queue.items.length),
+    [actionConfig, currentVideo, onRemove, queued, queue.items.length],
   );
 
   const updateVideo = useCallback((next: Video) => {
@@ -100,8 +100,13 @@ export function useVideoActions({ api, actionConfig, video, onClose, onRemove, o
       });
   }, [api, busy, currentVideo]);
 
-  const selectAction = useCallback((id: TvVideoCardActionId) => {
+  const selectAction = useCallback((id: Exclude<VideoActionItem, "channel">) => {
     if (busy || verifiedId !== currentVideo.video_id || !actions.includes(id)) return;
+    if (id === "playNext") {
+      queue.addNext(currentVideo);
+      onClose();
+      return;
+    }
     if (id === "sessionQueue") {
       if (queued) queue.remove(currentVideo.video_id);
       else if (queue.items.length < SESSION_QUEUE_LIMIT) queue.add(currentVideo);
@@ -184,8 +189,9 @@ export function useVideoActions({ api, actionConfig, video, onClose, onRemove, o
     }, false);
   }, [api, busy, currentVideo, run]);
 
-  const actionLabel = (id: TvVideoCardActionId): string => {
+  const actionLabel = (id: Exclude<VideoActionItem, "channel">): string => {
     switch (id) {
+      case "playNext": return t("playNext");
       case "sessionQueue": return t(queued ? "removeFromQueue" : queue.items.length >= SESSION_QUEUE_LIMIT ? "queueFull" : "addToQueue");
       case "schedule": return t("scheduleVideo");
       case "playlist": return t("addToPlaylist");
@@ -196,11 +202,11 @@ export function useVideoActions({ api, actionConfig, video, onClose, onRemove, o
       case "remove": return t("removeFromHistory");
     }
   };
+  const queueFull = !queued && queue.items.length >= SESSION_QUEUE_LIMIT;
   const mainItems: VideoActionItem[] = [
     ...(currentVideo.channel_id ? ["channel" as const] : []),
     ...actions,
   ];
-  const queueFull = !queued && queue.items.length >= SESSION_QUEUE_LIMIT;
   return {
     view, currentVideo, playlists, busy, error, verified: verifiedId === currentVideo.video_id, metadataError, queued, queueFull,
     mainItems, close, goBack, selectAction, chooseSchedule, togglePlaylist, actionLabel,

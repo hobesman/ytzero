@@ -7,6 +7,7 @@ import { phoneColors, phoneType } from "../phone/phoneTheme";
 import type { Language } from "../types";
 import type { MusicApi, MusicTrack, MusicUserPlaylist, MusicUserPlaylistPage } from "./musicApi";
 import { MusicAddAllToPlaylistChip } from "./MusicAddAllToPlaylistChip";
+import { MusicQueueAllChips } from "./MusicQueueAllChips";
 import { MusicCollectionDownloadButton } from "./MusicDownloadViews";
 import { MusicIcon } from "./MusicIcon";
 import { useMusicRoomRemote } from "./musicRemote";
@@ -123,6 +124,7 @@ export function MusicUserPlaylistScreen({ api, session, t, language, playingId, 
         <PhoneChip primary label={t("musicPlay")} disabled={!tracks.length} onPress={() => play()} />
         <PhoneChip label={t("musicShuffle")} disabled={tracks.length < 2} onPress={() => play({ shuffle: true })} />
         {remote ? null : <PhoneChip label={t("musicRenamePlaylist")} onPress={() => setRenaming(true)} />}
+        {tracks.length ? <MusicQueueAllChips t={t} session={session} tracks={tracks} from={playlist.title} /> : null}
         {tracks.length ? <MusicAddAllToPlaylistChip t={t} tracks={tracks} excludeId={playlist.id} /> : null}
         {tracks.length && !remote ? <PhoneChip label={editing ? t("musicDoneEditing") : t("musicEditPlaylist")} onPress={() => setEditing(!editing)} /> : null}
         {remote ? null : <PhoneChip label={t("musicDelete")} onPress={confirmDelete} />}

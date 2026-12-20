@@ -63,6 +63,9 @@ function useTimerAlerts(timers: RoomTimer[]) {
   return { alerts, dismiss: (id: string) => setAlerts((shown) => shown.filter((timer) => timer.id !== id)) };
 }
 
+/** How long a notice such as "Playing next" stays up. */
+const NOTICE_MS = 4000;
+
 /**
  * Room mode: a remote for the Alexa rooms, like the web room page on a wall
  * tablet. Every request runs as the Alexa profile (see RoomApi), so any adult
@@ -148,6 +151,13 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
   roomRef.current = roomName;
   const commandRef = useRef(command);
   commandRef.current = command;
+  // "Playing next" and the like, at the foot of the screen for a moment.
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const starter = useMemo(() => roomMusicStarter({
     api: musicApi,
     titles: { mix: t("musicYourMix"), liked: t("musicLikedSongs") },
@@ -156,6 +166,17 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
       if (!target) return;
       setTab("now");
       void commandRef.current(target, "play", () => roomApi.playQueue(target, request));
+    },
+    // Not a pending command: an insert changes nothing on screen until its song comes up.
+    enqueue: (songs) => {
+      const target = roomRef.current;
+      if (!target) return;
+      roomApi.queueSongs(target, songs).then((answer) => {
+        if (answer.error) setNotice(fillRoom(t("roomCommandFailed"), { room: target, error: answer.error }));
+        else if (answer.inserted) setNotice(songs.placement === "next" ? t("musicQueuedNext") : t("musicQueuedLast"));
+        // Nothing was playing, so they started.
+        else setTab("now");
+      }, (error: unknown) => setNotice(fillRoom(t("roomCommandFailed"), { room: target, error: error instanceof Error ? error.message : String(error) })));
     },
   }), [musicApi, roomApi, t]);
   const playVideo = useCallback((request: RoomVideoRequest) => {
@@ -271,6 +292,7 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
           libraries={plexStatus.data?.libraries ?? []} pages={plexPages} onOpen={openPlexPage} onBack={closePlexPage} onPlay={playPlex} />
       </View> : null}
       {settingsOpen ? <View style={[styles.layer, styles.settings]}><PhoneSettingsScreen api={api} settings={settings} t={t} /></View> : null}
+      {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
     </View>
     <View style={styles.tabBar}>
       {tabs.map((item) => {
@@ -304,6 +326,8 @@ const styles = StyleSheet.create({
   alertText: { flex: 1, ...phoneType.title, color: phoneColors.text },
   alertClose: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
   body: { flex: 1 },
+  notice: { ...phoneType.body, position: "absolute", right: 0, bottom: 0, left: 0, color: phoneColors.text, backgroundColor: phoneColors.surfaceRaised,
+    textAlign: "center", paddingVertical: 10, paddingHorizontal: 16 },
   scroll: { paddingBottom: 24 },
   layer: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   gone: { display: "none" },

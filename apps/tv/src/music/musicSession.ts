@@ -4,8 +4,8 @@ import { onSleepTimerChange, setSleepTimer, sleepTimer } from "../sleepTimer";
 import type { MusicApi, MusicPlay, MusicSeed, MusicTrack } from "./musicApi";
 import { nonMusicSegments } from "./musicNonMusic";
 import {
-  appendTracks, applyTrackChange, createQueue, current, endReason, moveUpcoming, needsMore, playFor, queueTrack, rateTrack, removeTrack, served, takenElsewhere,
-  shuffleTracks, type QueueEdit,
+  appendTracks, applyTrackChange, createQueue, current, endReason, moveUpcoming, needsMore, playFor, queueTrack, queueTracks, rateTrack, removeTrack, served, takenElsewhere,
+  shuffleTracks, type QueueChange,
   type MusicQueue,
 } from "./musicQueue";
 
@@ -223,13 +223,28 @@ export class MusicSession {
   async enqueue(track: MusicTrack, placement: "next" | "last") {
     const queue = this.state.queue;
     if (!queue) { await this.start({ kind: "track", videoId: track.videoId }); return; }
-    await this.applyEdit(queueTrack(queue, track, placement));
+    const { queue: edited, change } = queueTrack(queue, track, placement);
+    await this.applyEdit(edited, change ? [change] : []);
+  }
+
+  /**
+   * "Play next" / "Add to queue" for an album's or playlist's songs. With
+   * nothing playing, they play; false then, as there is nothing to announce.
+   */
+  async enqueueTracks(tracks: MusicTrack[], placement: "next" | "last", from: string): Promise<boolean> {
+    const queue = this.state.queue;
+    if (!queue) { await this.playTracks(tracks, { from }); return false; }
+    const { queue: edited, changes } = queueTracks(queue, tracks, placement);
+    await this.applyEdit(edited, changes);
+    return true;
   }
 
   /** A song dragged in Up next, by queue index. */
   async moveUpcoming(from: number, to: number) {
     const queue = this.state.queue;
-    if (queue) await this.applyEdit(moveUpcoming(queue, from, to));
+    if (!queue) return;
+    const { queue: edited, change } = moveUpcoming(queue, from, to);
+    await this.applyEdit(edited, change ? [change] : []);
   }
 
   /** A song taken out of Up next, by queue index. */
@@ -243,14 +258,15 @@ export class MusicSession {
     if (needsMore(next)) void this.refill();
   }
 
-  private async applyEdit({ queue, change }: QueueEdit) {
+  private async applyEdit(queue: MusicQueue, changes: QueueChange[]) {
     const before = this.state.queue;
     this.update({ queue });
-    if (!change) return;
-    if (change.kind === "insert") {
-      await musicPlayer.insertAt(change.index, [this.api.playerTrack(change.track)]);
-      this.loadSkips([change.track]);
-    } else await musicPlayer.move(change.from, change.to);
+    if (!changes.length) return;
+    for (const change of changes) {
+      if (change.kind === "insert") await musicPlayer.insertAt(change.index, [this.api.playerTrack(change.track)]);
+      else await musicPlayer.move(change.from, change.to);
+    }
+    this.loadSkips(changes.flatMap((change) => change.kind === "insert" ? [change.track] : []));
     // The song after the playing one may have changed; have the server ready it.
     const after = queue.tracks[queue.index + 1]?.videoId ?? null;
     if (after && after !== before?.tracks[(before?.index ?? 0) + 1]?.videoId) this.prepare(after);

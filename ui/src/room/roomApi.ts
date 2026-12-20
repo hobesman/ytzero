@@ -69,6 +69,9 @@ export const roomApi = {
   /** Saves the room's queue and starts it on the room's Echo. */
   playQueue: (name: string, queue: { title: string } & ({ videoIds: string[] } | { seed: RoomSeed })) =>
     http<{ queue: RoomQueue; error?: string }>(`${room(name)}/queue`, send("PUT", { ...queue, play: true })),
+  /** "Play next" / "Add to queue" into what the room's Echo plays; with no music playing there, they start as its queue. */
+  queueSongs: (name: string, songs: { title: string; videoIds: string[]; placement: "next" | "last" }) =>
+    http<{ queue: RoomQueue; inserted?: true; error?: string }>(`${room(name)}/queue/songs`, send("POST", songs)),
   history: async (name: string, skill: AlexaSkill) => (await http<{ items: RoomHistoryItem[] }>(`${room(name)}/history?skill=${skill}`)).items,
   upcoming: (name: string) => http<RoomUpcoming>(`${room(name)}/upcoming`),
   replayQueue: (name: string) => http<{ via: string }>(`${room(name)}/queue/play`, send("POST")),

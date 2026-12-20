@@ -891,6 +891,8 @@ export const ja: Locale = {
     "sessionQueueAdd": "プレイキューに追加",
     "sessionQueueRemove": "再生キューから削除",
     "sessionQueueAdded": "キューを再生する追加",
+    "sessionQueuePlayNext": "次に再生",
+    "sessionQueuePlayingNext": "次に再生されます",
     "sessionQueueRemoved": "再生キューから削除",
     "sessionQueueEmpty": "再生キューが空",
     "sessionQueueClear": "クリアキュー",

@@ -375,6 +375,58 @@ describe("room controls through home assistant", () => {
     expect(decodePlaybackToken(token)).not.toHaveProperty("queue");
   });
 
+  test("play next and add to queue go into a station's play, which carries on after them", async () => {
+    await setEntity();
+    await rooms.setRoom(1, "music", KITCHEN, "Kitchen", clock);
+    const played = await say(KITCHEN, "PlayMixIntent");
+    let token = played.response.directives[0].audioItem.stream.token;
+    await startPlaying(token);
+    expect((await call("POST", "/alexa/rooms/Kitchen/queue/songs", { videoIds: [id(1)], placement: "soon" })).status).toBe(400);
+    expect((await call("POST", "/alexa/rooms/Kitchen/queue/songs", { videoIds: [id(8)], placement: "next" })).body).toMatchObject({ unknown: [id(8)] });
+
+    // The playing song and the new ones become the room's list, after the song playing.
+    const first = await call("POST", "/alexa/rooms/Kitchen/queue/songs", { videoIds: [id(1), id(2)], placement: "next" });
+    expect(first.body).toMatchObject({ inserted: true, queue: { videoIds: [id(9), id(1), id(2)] } });
+    // Asked again during the same song, they go into that list rather than a new one.
+    await call("POST", "/alexa/rooms/Kitchen/queue/songs", { videoIds: [id(3)], placement: "next" });
+    const last = await call("POST", "/alexa/rooms/Kitchen/queue/songs", { videoIds: [id(1)], placement: "last" });
+    expect(last.body.queue.videoIds).toEqual([id(9), id(3), id(2), id(1)]);
+
+    const heard: string[] = [];
+    for (let step = 0; step < 4; step += 1) {
+      const next = await send(KITCHEN, { type: "AudioPlayer.PlaybackNearlyFinished", token, offsetInMilliseconds: 190_000 });
+      token = next.response.directives[0].audioItem.stream.token;
+      heard.push(decodePlaybackToken(token)!.videoId);
+      await startPlaying(token);
+    }
+    // Then the mix again, not a station like the last song queued.
+    expect(heard).toEqual([id(3), id(2), id(1), id(9)]);
+    expect(decodePlaybackToken(token)).toMatchObject({ seed: { kind: "mix" } });
+    expect(decodePlaybackToken(token)).not.toHaveProperty("queue");
+  });
+
+  test("play next goes into a list as it plays, and with nothing playing the songs start", async () => {
+    await setEntity();
+    await rooms.setRoom(1, "music", KITCHEN, "Kitchen", clock);
+    echoHearsCommands();
+    const started = await call("POST", "/alexa/rooms/Kitchen/queue/songs", { videoIds: [id(1), id(2)], placement: "next" });
+    expect(started.body).toMatchObject({ queue: { videoIds: [id(1), id(2)] }, started: { command: "ask hoban music to play my queue" } });
+    expect(started.body).not.toHaveProperty("inserted");
+
+    let token = (await say(KITCHEN, "PlayQueueIntent")).response.directives[0].audioItem.stream.token;
+    await startPlaying(token);
+    const inserted = await call("POST", "/alexa/rooms/Kitchen/queue/songs", { videoIds: [id(3)], placement: "next" });
+    // The same list, changed where it stands, so the Echo carries on into it.
+    expect(inserted.body.queue).toMatchObject({ queueId: started.body.queue.queueId, videoIds: [id(1), id(3), id(2)] });
+    const heard: string[] = [];
+    for (let step = 0; step < 2; step += 1) {
+      const next = await send(KITCHEN, { type: "AudioPlayer.PlaybackNearlyFinished", token, offsetInMilliseconds: 190_000 });
+      token = next.response.directives[0].audioItem.stream.token;
+      heard.push(decodePlaybackToken(token)!.videoId);
+    }
+    expect(heard).toEqual([id(3), id(2)]);
+  });
+
   test("a station queue plays its seed, and an unpaired Echo or empty room says why", async () => {
     await setEntity();
     expect((await say(KITCHEN, "PlayQueueIntent")).response.outputSpeech.text).toContain("isn't paired with a room");

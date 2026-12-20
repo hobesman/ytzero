@@ -45,10 +45,12 @@ export function MusicNote({ text, onRetry }: { text: string; onRetry?: () => voi
 }
 
 /** One song in a list: artwork (or its number on an album), title, artist and length, and its ⋮ menu. */
-export const MusicTrackRow = memo(function MusicTrackRow({ track, active, number, hideArtist, onPlay, menu = true }: {
+export const MusicTrackRow = memo(function MusicTrackRow({ track, active, number, hideArtist, onPlay, menu = true, onQueue }: {
   track: MusicTrack; active: boolean; number?: number; hideArtist?: boolean; onPlay: (track: MusicTrack) => void;
   /** The ⋮ menu acts on this browser's own player; a page that plays elsewhere (a room's Echo) leaves it out. */
   menu?: boolean;
+  /** For a page that plays elsewhere: a ⋮ with only Play next and Add to queue, which go there. */
+  onQueue?: MusicQueueSong;
 }) {
   const { t } = useI18n();
   const detail = [hideArtist ? null : track.artist, number == null ? track.album : null].filter(Boolean).join(" · ");
@@ -63,14 +65,18 @@ export const MusicTrackRow = memo(function MusicTrackRow({ track, active, number
     </span>
     {track.rating === 1 ? <Heart className="music-track__liked" aria-hidden="true" /> : null}
     <span className="music-track__time">{durationLabel(track.duration)}</span>
-  </button>{menu && playable ? <MusicTrackMenu track={track} /> : null}</div>;
+  </button>{!playable ? null : onQueue ? <MusicQueueMenu track={track} onQueue={onQueue} /> : menu ? <MusicTrackMenu track={track} /> : null}</div>;
 });
 
-export function MusicTrackList({ tracks, playingId, numbered, albumArtist, onPlay, menu }: {
+/** Play next ("next") or Add to queue ("last") for one song, somewhere other than this browser's player. */
+export type MusicQueueSong = (track: MusicTrack, placement: "next" | "last") => void;
+
+export function MusicTrackList({ tracks, playingId, numbered, albumArtist, onPlay, menu, onQueue }: {
   tracks: MusicTrack[]; playingId: string | null; numbered?: boolean; albumArtist?: string; onPlay: (track: MusicTrack, index: number) => void; menu?: boolean;
+  onQueue?: MusicQueueSong;
 }) {
   return <div className="music-tracks">
-    {tracks.map((track, index) => <MusicTrackRow key={track.videoId} track={track} active={track.videoId === playingId} menu={menu}
+    {tracks.map((track, index) => <MusicTrackRow key={track.videoId} track={track} active={track.videoId === playingId} menu={menu} onQueue={onQueue}
       number={numbered ? index + 1 : undefined} hideArtist={albumArtist != null && track.artist === albumArtist} onPlay={() => onPlay(track, index)} />)}
   </div>;
 }
@@ -141,6 +147,20 @@ export function MusicTrackMenu({ track, onRemove }: { track: MusicTrack; onRemov
     </Popover>
     {addToPlaylist.element}
   </>;
+}
+
+/** A song's ⋮ menu where songs play elsewhere, such as a room's Echo: Play next and Add to queue, there. */
+function MusicQueueMenu({ track, onQueue }: { track: MusicTrack; onQueue: MusicQueueSong }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const queue = (placement: "next" | "last") => () => { setOpen(false); onQueue(track, placement); };
+  return <Popover align="end" placement="auto" surface="menu" open={open} onOpenChange={setOpen} rootClassName="music-track-menu"
+    trigger={<IconButton size="sm" variant="ghost" label={t("musicMoreOptions")} icon={<EllipsisVertical />} />}>
+    <Menu>
+      <MenuItem icon={<ListStart />} onClick={queue("next")}>{t("musicPlayNext")}</MenuItem>
+      <MenuItem icon={<ListEnd />} onClick={queue("last")}>{t("musicAddToQueue")}</MenuItem>
+    </Menu>
+  </Popover>;
 }
 
 /** The heading of an album, artist, genre or playlist page. */

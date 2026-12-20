@@ -49,7 +49,7 @@ import { img, videoThumbnail } from "../img";
 import { Alert, Button, ButtonAnchor, Checkbox, IconButton, LocalToast, Menu, MenuItem, MenuSeparator, MenuStatus, Popover, ScrollArea, Switch } from "../components/ui";
 import { WatchPanel } from "../components/WatchPanel";
 import VideoCreators from "../components/VideoCreators";
-import { SessionPlayQueueAction } from "../components/SessionPlayQueueAction";
+import { SessionPlayNextAction, SessionPlayQueueAction } from "../components/SessionPlayQueueAction";
 import Tooltip from "../components/Tooltip";
 import { markYouTubeUrl } from "../youtubeUrl";
 import VideoComments from "../components/VideoComments";
@@ -77,6 +77,7 @@ export default function WatchPage() {
   const videoCardActionConfig = useAppliedVideoCardActionConfig();
   const showSchedulingRow = videoCardActionConfig.actions.some((action) => action.id === "schedule" && !action.hidden);
   const showSessionQueueAction = videoCardActionConfig.actions.some((action) => action.id === "sessionQueue" && !action.hidden);
+  const showPlayNextAction = videoCardActionConfig.actions.some((action) => action.id === "playNext" && !action.hidden);
   // The controller derives the effective active state from video/profile/room
   // eligibility before it decides whether to mount the iframe.
   const controller = useWatchPageController(audioMode);
@@ -1001,8 +1002,9 @@ export default function WatchPage() {
                     toggleRelatedSchedule(v, bucket, active).catch(console.error);
                   }}
                 />}
-                {showSessionQueueAction && <div className="related-card-actions__secondary">
-                  <SessionPlayQueueAction video={v} compact />
+                {(showSessionQueueAction || showPlayNextAction) && <div className="related-card-actions__secondary">
+                  {showPlayNextAction && <SessionPlayNextAction video={v} compact />}
+                  {showSessionQueueAction && <SessionPlayQueueAction video={v} compact />}
                 </div>}
               </div>}
             </div>

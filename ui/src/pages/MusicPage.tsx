@@ -11,6 +11,7 @@ import {
 } from "../music/musicApi";
 import { MusicUserPlaylistView } from "../music/MusicPlaylistViews";
 import { MusicAddAllToPlaylistButton, useCreateMusicPlaylist } from "../music/MusicAddToPlaylist";
+import { MusicQueueAllButtons } from "../music/MusicQueueAllButtons";
 import { musicPlayer, useMusicPlayer } from "../music/musicPlayer";
 import { current } from "../music/musicQueue";
 import MusicPlayerBar from "../music/MusicPlayerBar";
@@ -174,6 +175,7 @@ function AlbumView() {
       <Button variant="primary" leadingIcon={<Play />} onClick={() => actions.play(seed(), { from: album.title })}>{t("musicPlay")}</Button>
       <Button leadingIcon={<Shuffle />} onClick={() => actions.play(seed(), { shuffle: true, from: album.title })}>{t("musicShuffle")}</Button>
       <Button leadingIcon={<Heart fill={album.saved ? "currentColor" : "none"} />} onClick={toggleSaved}>{album.saved ? t("musicSaved") : t("musicSave")}</Button>
+      <MusicQueueAllButtons tracks={album.tracks} from={album.title} />
       <MusicAddAllToPlaylistButton tracks={album.tracks} />
     </MusicDetailHeader>
     {actions.failed ? <p className="music-error" role="alert">{t("musicStartFailed")}</p> : null}
@@ -241,6 +243,7 @@ function PlaylistView() {
       <Button variant="primary" leadingIcon={<Play />} onClick={() => actions.play(inOrder(), { from: playlist.title })}>{t("musicPlay")}</Button>
       <Button leadingIcon={<Shuffle />} onClick={() => actions.play(seed, { from: playlist.title })}>{t("musicShuffle")}</Button>
       <Button leadingIcon={<Heart fill={playlist.saved ? "currentColor" : "none"} />} onClick={toggleSaved}>{playlist.saved ? t("musicSaved") : t("musicSave")}</Button>
+      <MusicQueueAllButtons tracks={playlist.tracks} from={playlist.title} />
       <MusicAddAllToPlaylistButton tracks={playlist.tracks} />
     </MusicDetailHeader>
     {actions.failed ? <p className="music-error" role="alert">{t("musicStartFailed")}</p> : null}

@@ -891,6 +891,8 @@ export const fr: Locale = {
     "sessionQueueAdd": "Ajouter à la file de lecture",
     "sessionQueueRemove": "Retirer de la file de lecture",
     "sessionQueueAdded": "Ajoutée à la file de lecture",
+    "sessionQueuePlayNext": "Lire ensuite",
+    "sessionQueuePlayingNext": "Sera lue ensuite",
     "sessionQueueRemoved": "Retirée de la file de lecture",
     "sessionQueueEmpty": "Votre file de lecture est vide",
     "sessionQueueClear": "Effacer la file d'attente",

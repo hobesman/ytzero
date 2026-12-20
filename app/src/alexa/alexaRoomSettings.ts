@@ -97,6 +97,15 @@ export function createAlexaRoomSettings(db: AsyncDatabaseClient = database) {
       return { queueId, room, title: queue.title.slice(0, 200), seed: queue.seed, videoIds, savedAt };
     },
 
+    /** A list queue's songs changed where it stands, keeping its ID, so an Echo playing it carries on into the change. */
+    async setQueueSongs(userId: number, queueId: string, videoIds: readonly string[]): Promise<boolean> {
+      if (!isQueueId(queueId)) return false;
+      const songs = videoIds.filter((id) => VIDEO_ID.test(id)).slice(0, ALEXA_QUEUE_MAX_SONGS);
+      const result = await db.prepare("UPDATE alexa_room_queues SET video_ids = ? WHERE user_id = ? AND queue_id = ? AND seed IS NULL")
+        .run(songs.join(""), userId, queueId);
+      return result.changes > 0;
+    },
+
     async clearQueue(userId: number, room: string): Promise<boolean> {
       const result = await db.prepare("DELETE FROM alexa_room_queues WHERE user_id = ? AND room_key = ?").run(userId, roomKey(room));
       return result.changes > 0;
