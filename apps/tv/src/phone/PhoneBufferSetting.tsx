@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { StyleSheet, Text } from "react-native";
-import { TvChoiceSheet } from "../components/TvChoiceSheet";
+import { PhoneChoiceSheet } from "./PhoneChoiceSheet";
 import { deviceStore } from "../deviceStore";
 import { FORWARD_BUFFER_PRESETS, forwardBuffer, forwardBufferLabel, isForwardBufferPreset, MAX_FORWARD_BUFFER, MIN_FORWARD_BUFFER, saveForwardBuffer } from "../forwardBuffer";
 import type { Translate } from "../i18n";
@@ -25,7 +25,7 @@ export function PhoneBufferSetting({ t, onError }: { t: Translate; onError: () =
   return <>
     <PhoneListRow title={t("forwardBuffer")} detail={t("forwardBufferHint")} onPress={() => setSheet("choice")}
       trailing={<Text style={styles.value}>{forwardBufferLabel(buffer, t)}</Text>} />
-    {sheet === "choice" ? <TvChoiceSheet title={t("forwardBuffer")} t={t} value={String(buffer)} options={options}
+    {sheet === "choice" ? <PhoneChoiceSheet title={t("forwardBuffer")} t={t} value={String(buffer)} options={options}
       onSelect={(value) => value === CUSTOM ? setSheet("custom") : change(Number(value))} onClose={() => setSheet(null)} /> : null}
     {sheet === "custom" ? <PhoneNumberSheet title={t("forwardBuffer")} hint={t("bufferCustomHint")} unit={t("bufferSecondsUnit")}
       value={buffer} min={MIN_FORWARD_BUFFER} max={MAX_FORWARD_BUFFER} t={t} onSave={change} onClose={() => setSheet(null)} /> : null}

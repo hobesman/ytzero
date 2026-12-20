@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { TvChoiceSheet } from "../components/TvChoiceSheet";
+import { PhoneChoiceSheet } from "../phone/PhoneChoiceSheet";
 import type { Translate } from "../i18n";
 import { musicPlayer } from "../musicPlayer";
 import { phoneColors, phoneType } from "../phone/phoneTheme";
@@ -170,7 +170,7 @@ export function MusicNowPlaying({ api, session, state, t, onClose, onAddToPlayli
           trailing={editing ? <QueueEditControls t={t} first={index === 0} last={index === next.length - 1}
             onUp={() => void session.moveUpcoming(at, at - 1)} onDown={() => void session.moveUpcoming(at, at + 1)} onRemove={() => void session.removeUpcoming(at)} /> : undefined} />;
       }} />
-    {sleepSheet ? <TvChoiceSheet<SleepTimerChoice> title={t("sleepTimer")} t={t} value={sleepTimerChoice(sleep.timer)}
+    {sleepSheet ? <PhoneChoiceSheet<SleepTimerChoice> title={t("sleepTimer")} t={t} value={sleepTimerChoice(sleep.timer)}
       options={SLEEP_TIMER_CHOICES.map((value) => ({ value, label: value === "off" ? t("sleepTimerOff") : value === "end" ? t("musicSleepEndOfSong") : t("sleepTimerMinutes").replace("{count}", value) }))}
       onSelect={(value) => { setSleepTimer(value); setSleepSheet(false); }} onClose={() => setSleepSheet(false)} /> : null}
   </View>;
