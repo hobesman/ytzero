@@ -47,7 +47,8 @@ function useSleepTimerState() {
   return { timer, remaining: sleepTimerRemaining(timer, now) };
 }
 
-function Control({ label, onPress, children, size = 48, primary }: { label: string; onPress: () => void; children: React.ReactNode; size?: number; primary?: boolean }) {
+/** A round player button: the music player's, and room mode's. */
+export function Control({ label, onPress, children, size = 48, primary }: { label: string; onPress: () => void; children: React.ReactNode; size?: number; primary?: boolean }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={6} onPress={onPress}
     style={({ pressed }) => [{ width: size, height: size, borderRadius: size / 2 }, styles.control, primary && styles.primary, pressed && styles.pressed]}>
     {children}

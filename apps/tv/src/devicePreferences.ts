@@ -25,6 +25,26 @@ export const MUSIC_MODE_KEY = "ytzero.phone.music-mode";
 export const loadMusicMode = async (store: Store): Promise<boolean> => (await store.getItemAsync(MUSIC_MODE_KEY)) === "true";
 export const saveMusicMode = (store: Store, value: boolean): Promise<void> => store.setItemAsync(MUSIC_MODE_KEY, String(value));
 
+/** Phones: the three modes: videos, music, and room (a remote for the Alexa rooms). */
+export type PhoneMode = "video" | "music" | "room";
+/** Phones: the mode the app opens in, the last one used on this device. Older builds kept only MUSIC_MODE_KEY. */
+export const PHONE_MODE_KEY = "ytzero.phone.mode";
+export const loadPhoneMode = async (store: Store): Promise<PhoneMode> => {
+  const value = await store.getItemAsync(PHONE_MODE_KEY);
+  if (value === "video" || value === "music" || value === "room") return value;
+  return await loadMusicMode(store) ? "music" : "video";
+};
+/** Keeps MUSIC_MODE_KEY in step too, so an older build installed over this one opens in music mode when it should. */
+export const savePhoneMode = async (store: Store, mode: PhoneMode): Promise<void> => {
+  await store.setItemAsync(PHONE_MODE_KEY, mode);
+  await saveMusicMode(store, mode === "music");
+};
+
+/** Phones: the room room mode opens on, the last one chosen on this device. */
+export const ROOM_KEY = "ytzero.phone.room";
+export const loadRoom = async (store: Store): Promise<string | null> => (await store.getItemAsync(ROOM_KEY))?.trim() || null;
+export const saveRoom = (store: Store, room: string): Promise<void> => store.setItemAsync(ROOM_KEY, room);
+
 /**
  * Android phones and tablets: hold the phone layout in landscape, with side navigation and music's
  * player beside what is browsed (car screens, a tablet on a stand). Off unless chosen.

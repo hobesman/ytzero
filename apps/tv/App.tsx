@@ -38,6 +38,9 @@ import { withDeviceWording } from "./src/deviceWording";
 import { PhoneApp } from "./src/phone/PhoneApp";
 import { MusicApp } from "./src/music/MusicApp";
 import { useMusicMode } from "./src/music/useMusicMode";
+import { RoomApp } from "./src/room/RoomApp";
+import { useRoomAvailable } from "./src/room/useRoomAvailable";
+import type { PhoneMode } from "./src/devicePreferences";
 import { MusicApi } from "./src/music/musicApi";
 import { MusicOfflineApp, MusicOfflineButton } from "./src/music/MusicOfflineApp";
 import { musicDownloads } from "./src/music/useMusicDownloads";
@@ -255,15 +258,21 @@ function TvApp() {
   // Phones: new builds are checked for, and downloaded on Wi-Fi, in music and video mode alike.
   useAppUpdatesInBackground();
   // Phones: music mode replaces the video screens; entering it closes any video. The music station carries on in video mode.
-  const musicMode = useMusicMode({ available: phoneMode, instanceUrl, accessToken, profileId: profileState?.active.id, isChild: Boolean(profileState?.active.is_child), incognito });
+  // Room mode, a remote for the Alexa rooms, replaces them the same way; it plays nothing on the phone.
+  const roomAvailable = useRoomAvailable(phoneMode ? instanceUrl : null, accessToken, profileState?.active.id, Boolean(profileState?.active.is_child));
+  const musicMode = useMusicMode({ available: phoneMode, instanceUrl, accessToken, profileId: profileState?.active.id, isChild: Boolean(profileState?.active.is_child), incognito, roomAvailable });
+  const modeSwitch = useMemo(() => {
+    const available: PhoneMode[] = ["video", ...(musicMode.canUseMusic ? ["music" as const] : []), ...(musicMode.canUseRoom ? ["room" as const] : [])];
+    return available.length > 1 ? { current: musicMode.mode, available, onSelect: musicMode.setMode } : undefined;
+  }, [musicMode.canUseMusic, musicMode.canUseRoom, musicMode.mode, musicMode.setMode]);
   useEffect(() => {
-    if (!musicMode.music) return;
+    if (!musicMode.music && !musicMode.room) return;
     setVideoActionRequest(null);
     setSelected(null);
     setPlayerDocked(false);
     setShorts(null);
     if (screenRef.current === "detail") setScreen("/");
-  }, [musicMode.music]);
+  }, [musicMode.music, musicMode.room]);
   const phoneModeRef = useRef(phoneMode);
   phoneModeRef.current = phoneMode;
   const openShorts = useCallback<OpenShorts>((items, index, loadMore) => {
@@ -972,12 +981,15 @@ function TvApp() {
           onExit={() => { setSelected(null); setBootAttempt((value) => value + 1); }} />
       : phoneMode && hasShell && api && profileState && musicMode.music && musicMode.session && musicMode.musicApi
         ? <MusicApp key={profileState.active.id} api={api} musicApi={musicMode.musicApi} session={musicMode.session} t={t} language={language} profiles={phoneProfiles(profileState)}
-          settings={phoneSettings} onSwitchToVideo={() => musicMode.setMusic(false)} />
+          settings={phoneSettings} modeSwitch={modeSwitch ?? { current: "music", available: ["music", "video"], onSelect: musicMode.setMode }} />
+      : phoneMode && hasShell && api && profileState && instanceUrl && musicMode.room
+        ? <RoomApp key={profileState.active.id} api={api} instanceUrl={instanceUrl} accessToken={accessToken} t={t} language={language} profiles={phoneProfiles(profileState)}
+          settings={phoneSettings} modeSwitch={modeSwitch ?? { current: "room", available: ["room", "video"], onSelect: musicMode.setMode }} />
       : phoneMode && hasShell && api && profileState ? <PhoneShortsContext.Provider value={openShorts}><PhoneApp key={profileState.active.id} api={api} t={t} language={language} hidden={screen === "detail" || Boolean(shorts)}
         brandName={brandName} brandColor={brandColor} profiles={phoneProfiles(profileState)}
         navConfig={sidebarNav} sort={feedSort} shortsEnabled={shortsEnabled} videoUpdate={videoUpdate} channelRequest={phoneChannelRequest}
         settings={phoneSettings} onOpen={openPhoneVideo} onVideoLongPress={openVideoActions}
-        onSwitchToMusic={musicMode.canUseMusic ? () => musicMode.setMusic(true) : undefined} /></PhoneShortsContext.Provider> : <>
+        modeSwitch={modeSwitch} /></PhoneShortsContext.Provider> : <>
       {screen !== "detail" && browsingScreen === "/" && api
         ? <TvHomeBackdrop api={api} controller={backdropController} height={height} opacity={backdropOpacity} />
         : null}

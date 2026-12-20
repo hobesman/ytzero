@@ -9,7 +9,6 @@ export type {
   RoomOrigin, AlexaSkill, RoomBookProgress, RoomCurrent, RoomNowPlaying, RoomPendingPlay, RoomHomeAssistant, RoomDevice, AlexaRoom, AlexaRooms, RoomAction, RoomHistoryItem, RoomUpcoming, RoomTimerStatus, RoomTimer, RoomTimers,
 } from "../../../shared/room/roomTypes";
 
-
 /** A station the music skill can start: what the music pages play, less a single track. */
 export type RoomSeed = Exclude<MusicSeed, { kind: "track" }>;
 
