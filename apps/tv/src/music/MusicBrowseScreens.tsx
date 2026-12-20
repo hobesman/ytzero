@@ -12,7 +12,7 @@ import { MusicGenreShelves, MusicPlaylistCard } from "./MusicGenreScreens";
 import { MusicNewPlaylistCard, MusicNewPlaylistSheet, MusicUserPlaylistCard, type MusicAppPage } from "./MusicPlaylistScreens";
 import { MusicDownloadsSection } from "./MusicDownloadViews";
 import { MusicIcon, type MusicIconName } from "./MusicIcon";
-import type { MusicSession } from "./musicSession";
+import { useMusicRoomRemote, type MusicStarter } from "./musicRemote";
 import { MusicTrackRow } from "./MusicTrackRow";
 
 type Library = MusicLibrary;
@@ -30,7 +30,7 @@ function useMusicLibrary(api: MusicApi, visible: boolean) {
 }
 
 type ScreenProps = {
-  api: MusicApi; session: MusicSession; t: Translate; language: Language; visible: boolean; playingId: string | null; onOpen: (page: MusicAppPage) => void;
+  api: MusicApi; session: MusicStarter; t: Translate; language: Language; visible: boolean; playingId: string | null; onOpen: (page: MusicAppPage) => void;
 };
 
 function StationCard({ icon, title, hint, onPress }: { icon: MusicIconName | "liked"; title: string; hint: string; onPress: () => void }) {
@@ -78,13 +78,14 @@ export function MusicHomeScreen({ api, session, t, visible, playingId, onOpen }:
 export function MusicLibraryScreen({ api, session, t, language, visible, playingId, onOpen }: ScreenProps) {
   const { library, failed, load } = useMusicLibrary(api, visible);
   const [creating, setCreating] = useState(false);
+  const remote = useMusicRoomRemote();
   const start = useCallback((track: MusicTrack) => void session.start({ kind: "track", videoId: track.videoId }), [session]);
   const openAlbum = useCallback((album: MusicAlbum) => onOpen({ kind: "album", id: album.browseId }), [onOpen]);
   const openMine = useCallback((playlist: MusicUserPlaylist) => onOpen({ kind: "mine", id: playlist.id }), [onOpen]);
   const openSaved = useCallback((playlist: MusicPlaylist) => onOpen({ kind: "playlist", id: playlist.playlistId }), [onOpen]);
   const header = <View>
-    {library ? <MusicShelf title={t("musicYourPlaylists")} count={library.playlists.length + 1}>
-      <MusicNewPlaylistCard t={t} onPress={() => setCreating(true)} />
+    {library ? <MusicShelf title={t("musicYourPlaylists")} count={library.playlists.length + (remote ? 0 : 1)}>
+      {remote ? null : <MusicNewPlaylistCard t={t} onPress={() => setCreating(true)} />}
       {library.playlists.map((playlist) => <MusicUserPlaylistCard key={playlist.id} api={api} playlist={playlist} language={language} onPress={openMine} />)}
     </MusicShelf> : null}
     <MusicShelf title={t("musicSavedPlaylists")} count={library?.savedPlaylists.length ?? 0}>

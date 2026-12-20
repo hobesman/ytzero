@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { YtZeroApi } from "../api";
 import { TvEmptyState } from "../components/TvEmptyState";
 import { loadRoom, saveRoom } from "../devicePreferences";
 import { deviceStore } from "../deviceStore";
 import type { Translate } from "../i18n";
+import { MusicApi } from "../music/musicApi";
 import { MusicIcon } from "../music/MusicIcon";
+import type { MusicAppPage } from "../music/MusicPlaylistScreens";
 import { PhoneChoiceSheet } from "../phone/PhoneChoiceSheet";
 import { PhoneAccountSheet, PhoneProfileAvatar, type PhoneModeSwitch, type PhoneProfiles } from "../phone/PhoneAccountSheet";
 import { PhoneSettingsScreen, type PhoneSettings } from "../phone/PhoneSettingsScreen";
@@ -13,8 +15,10 @@ import { phoneColors, phoneMetrics, phoneType } from "../phone/phoneTheme";
 import type { Language } from "../types";
 import { findRoom, roomDisplay } from "../../../../shared/room/roomState";
 import { timerName, timerWhere } from "../../../../shared/room/timerDisplay";
-import { RoomApi, type RoomTimer } from "./roomApi";
+import { ROOM_REMOTE_HEADER, RoomApi, type RoomQueueRequest, type RoomTimer } from "./roomApi";
 import { RoomIcon } from "./RoomIcon";
+import { RoomMusicTab, type RoomMusicSection } from "./RoomMusicTab";
+import { roomMusicStarter } from "./roomMusicStarter";
 import { fillRoom } from "./roomMessages";
 import { RoomNowPlaying } from "./RoomNowPlaying";
 import { RoomQueue } from "./RoomQueue";
@@ -22,7 +26,7 @@ import { RoomTimerChip, RoomTimersScreen } from "./RoomTimers";
 import { newlyRinging } from "./timerAlerts";
 import { useNow, useRoomTimers, useRooms, useSkillNames } from "./useRoomState";
 
-type Tab = "now" | "timers";
+type Tab = "now" | "music" | "timers";
 
 type Props = {
   api: YtZeroApi; instanceUrl: string; accessToken: string | undefined; t: Translate; language: Language; profiles: PhoneProfiles;
@@ -56,10 +60,12 @@ function useTimerAlerts(timers: RoomTimer[]) {
  * Room mode: a remote for the Alexa rooms, like the web room page on a wall
  * tablet. Every request runs as the Alexa profile (see RoomApi), so any adult
  * profile can control the rooms. The room bar picks the room; the tabs are its
- * now playing and the house's timers.
+ * now playing, the Alexa profile's music to play there, and the house's timers.
  */
 export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, settings, modeSwitch }: Props) {
   const roomApi = useMemo(() => new RoomApi(instanceUrl, accessToken), [accessToken, instanceUrl]);
+  // The room header makes the music screens read the Alexa profile's music, not this profile's.
+  const musicApi = useMemo(() => new MusicApi(instanceUrl, accessToken, { [ROOM_REMOTE_HEADER]: "1" }), [accessToken, instanceUrl]);
   const { snapshot, offline, forbidden, controls, command } = useRooms(roomApi);
   const { timers, off: timersOff } = useRoomTimers(roomApi);
   const names = useSkillNames(roomApi);
@@ -69,6 +75,10 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
   const [picking, setPicking] = useState(false);
   const [account, setAccount] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [musicSection, setMusicSection] = useState<RoomMusicSection>("home");
+  const [musicPages, setMusicPages] = useState<MusicAppPage[]>([]);
+  const openMusicPage = useCallback((page: MusicAppPage) => setMusicPages((open) => [...open.slice(-9), page]), []);
+  const closeMusicPage = useCallback(() => setMusicPages((open) => open.slice(0, -1)), []);
 
   useEffect(() => {
     let live = true;
@@ -94,11 +104,12 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
       if (picking) { setPicking(false); return true; }
       if (account) { setAccount(false); return true; }
       if (settingsOpen) { setSettingsOpen(false); return true; }
+      if (tab === "music" && musicPages.length) { closeMusicPage(); return true; }
       if (tab !== "now") { setTab("now"); return true; }
       return false;
     });
     return () => subscription.remove();
-  }, [account, picking, settingsOpen, tab]);
+  }, [account, closeMusicPage, musicPages.length, picking, settingsOpen, tab]);
 
   const playSongs = (songs: { videoId: string }[], from: number, title: string) => {
     if (!roomName) return;
@@ -106,8 +117,28 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
     void command(roomName, "play", () => roomApi.playSongs(roomName, title, ids));
   };
 
+  // What the Music tab starts goes to the room shown, and Now playing opens to show it starting.
+  const roomRef = useRef(roomName);
+  roomRef.current = roomName;
+  const commandRef = useRef(command);
+  commandRef.current = command;
+  const starter = useMemo(() => roomMusicStarter({
+    api: musicApi,
+    titles: { mix: t("musicYourMix"), liked: t("musicLikedSongs") },
+    play: (request: RoomQueueRequest) => {
+      const target = roomRef.current;
+      if (!target) return;
+      setTab("now");
+      void commandRef.current(target, "play", () => roomApi.playQueue(target, request));
+    },
+  }), [musicApi, roomApi, t]);
+  const [musicSeen, setMusicSeen] = useState(false);
+  if (tab === "music" && !musicSeen) setMusicSeen(true);
+  const playingId = room?.current?.origin === "music" ? room.current.videoId ?? null : null;
+
   const body = forbidden ? <TvEmptyState compact title={t("roomNotAllowed")} />
     : snapshot && !rooms.length ? <TvEmptyState compact title={t("roomNoRooms")} description={t("roomNoRoomsHint")} />
+    : tab === "music" ? null
     : tab === "timers" ? <RoomTimersScreen timers={timers} off={timersOff} roomName={roomName} t={t} language={language} />
     : <ScrollView contentContainerStyle={styles.scroll}>
       {snapshot && room ? <>
@@ -117,7 +148,8 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
     </ScrollView>;
 
   const tabs: { key: Tab; label: string; icon: React.ReactNode }[] = [
-    { key: "now", label: t("roomNowPlaying"), icon: <MusicIcon name="note" color={tab === "now" ? phoneColors.text : phoneColors.textMuted} size={24} /> },
+    { key: "now", label: t("roomNowPlaying"), icon: <RoomIcon name="speaker" color={tab === "now" ? phoneColors.text : phoneColors.textMuted} size={24} /> },
+    { key: "music", label: t("roomTabMusic"), icon: <MusicIcon name="note" color={tab === "music" ? phoneColors.text : phoneColors.textMuted} size={24} /> },
     { key: "timers", label: t("roomTimersTitle"), icon: <RoomIcon name="timer" color={tab === "timers" ? phoneColors.text : phoneColors.textMuted} size={24} /> },
   ];
 
@@ -151,6 +183,11 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
     })}
     <View style={styles.body}>
       {body}
+      {/* Mounted once opened and kept, so a page or search is still there after a look at Now playing. */}
+      {!forbidden && musicSeen ? <View style={[styles.layer, tab !== "music" && styles.gone]}>
+        <RoomMusicTab api={musicApi} starter={starter} t={t} language={language} visible={tab === "music" && !settingsOpen} playingId={playingId}
+          section={musicSection} pages={musicPages} onSection={setMusicSection} onOpen={openMusicPage} onBack={closeMusicPage} />
+      </View> : null}
       {settingsOpen ? <View style={[styles.layer, styles.settings]}><PhoneSettingsScreen api={api} settings={settings} t={t} /></View> : null}
     </View>
     <View style={styles.tabBar}>
@@ -187,6 +224,7 @@ const styles = StyleSheet.create({
   body: { flex: 1 },
   scroll: { paddingBottom: 24 },
   layer: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
+  gone: { display: "none" },
   settings: { backgroundColor: phoneColors.background },
   tabBar: { height: phoneMetrics.tabBar, flexDirection: "row", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: phoneColors.divider, backgroundColor: phoneColors.background },
   tab: { flex: 1, alignItems: "center", justifyContent: "center", gap: 2 },

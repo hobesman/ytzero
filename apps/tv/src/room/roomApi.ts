@@ -1,4 +1,5 @@
 import { ApiError, type ImageSource } from "../api";
+import type { MusicSeed } from "../music/musicApi";
 import type {
   AlexaRooms, AlexaSkill, RoomAction, RoomHistoryItem, RoomTimers, RoomUpcoming,
 } from "../../../../shared/room/roomTypes";
@@ -12,6 +13,9 @@ export type {
  * queues and library belong to it, and any signed-in adult profile may
  * control them without signing in as it (see the server's alexaRoomRemote.ts).
  */
+/** What the room plays: songs in order, or a station from a seed. */
+export type RoomQueueRequest = { title: string } & ({ videoIds: string[] } | { seed: MusicSeed });
+
 export const ROOM_REMOTE_HEADER = "X-YTZero-Room";
 
 /** The skills' spoken names, from YTZERO_ALEXA_*_INVOCATION, written as names ("hoban music" is "Hoban Music"). */
@@ -90,7 +94,12 @@ export class RoomApi {
 
   /** Saves these songs as the room's queue and starts it on the room's Echo, from the first. */
   playSongs(name: string, title: string, videoIds: string[]): Promise<{ error?: string }> {
-    return this.request(`${room(name)}/queue`, { method: "PUT", body: JSON.stringify({ title, videoIds, play: true }) }, 30_000);
+    return this.playQueue(name, { title, videoIds });
+  }
+
+  /** Saves the room's queue (songs, or a station seed such as an album) and starts it on the room's Echo. */
+  playQueue(name: string, queue: RoomQueueRequest): Promise<{ error?: string }> {
+    return this.request(`${room(name)}/queue`, { method: "PUT", body: JSON.stringify({ ...queue, play: true }) }, 30_000);
   }
 
   /** Every Alexa timer on the account, each with the room it belongs to. */

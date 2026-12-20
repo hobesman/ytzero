@@ -84,7 +84,8 @@ type ArtworkSource = { uri: string; headers?: Record<string, string> };
 export class MusicApi {
   private readonly artwork = new Map<string, ArtworkSource>();
 
-  constructor(readonly instanceUrl: string, readonly accessToken?: string) {}
+  /** `headers` go on every request: room mode's room header runs its reads as the Alexa profile. */
+  constructor(readonly instanceUrl: string, readonly accessToken?: string, private readonly headers: Record<string, string> = {}) {}
 
   private async request<T>(path: string, init: RequestInit = {}, timeout = 20000, root = "/api/music"): Promise<T> {
     const controller = new AbortController();
@@ -95,6 +96,7 @@ export class MusicApi {
         signal: controller.signal,
         headers: {
           "Content-Type": "application/json",
+          ...this.headers,
           ...(this.accessToken ? { Authorization: `Bearer ${this.accessToken}` } : {}),
         },
       });

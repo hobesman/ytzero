@@ -1,0 +1,51 @@
+import type { MusicApi, MusicSeed, MusicTrack } from "../music/musicApi";
+import type { MusicStarter } from "../music/musicRemote";
+import type { RoomQueueRequest } from "./roomApi";
+
+/** Randomly reordered copy; `random` is for tests. */
+export function shuffled<T>(items: readonly T[], random: () => number = Math.random): T[] {
+  const copy = [...items];
+  for (let index = copy.length - 1; index > 0; index--) {
+    const other = Math.floor(random() * (index + 1));
+    [copy[index], copy[other]] = [copy[other]!, copy[index]!];
+  }
+  return copy;
+}
+
+/**
+ * Room mode's stand-in for the music session: the music screens call it as
+ * they would music mode's, and it sends what they asked for to the room
+ * instead of playing it on the phone.
+ *
+ * The room queue has no shuffle, so a shuffled album or list of songs goes as
+ * its songs in a shuffled order (as the web room page does); a station then
+ * doesn't follow them. A playlist seed is already shuffled by the server.
+ */
+export function roomMusicStarter({ api, play, titles, random }: {
+  api: Pick<MusicApi, "album">;
+  play: (request: RoomQueueRequest) => void;
+  /** Names for the stations that come without one. */
+  titles: { mix: string; liked: string };
+  random?: () => number;
+}): MusicStarter {
+  const titleFor = (seed: MusicSeed, from: string | undefined) => from
+    ?? (seed.kind === "mix" ? titles.mix : seed.kind === "liked" ? titles.liked : "");
+  return {
+    // Fetching a station ahead only helps a phone that is about to play it.
+    warm() {},
+    async start(seed, options = {}) {
+      const title = titleFor(seed, options.from);
+      if (options.shuffle && seed.kind === "album") {
+        const album = await api.album(seed.browseId).catch(() => null);
+        if (album?.tracks.length) { play({ title, videoIds: shuffled(album.tracks, random).map((track) => track.videoId) }); return; }
+      }
+      play({ title, seed });
+    },
+    async playTracks(tracks: MusicTrack[], options) {
+      const ordered = options.shuffle ? shuffled(tracks, random) : tracks;
+      const start = options.startAt ? Math.max(0, ordered.findIndex((track) => track.videoId === options.startAt)) : 0;
+      const videoIds = ordered.slice(start).map((track) => track.videoId);
+      if (videoIds.length) play({ title: options.from, videoIds });
+    },
+  };
+}

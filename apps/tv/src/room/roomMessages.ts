@@ -5,7 +5,7 @@ import type { Language } from "../types";
  * translations (ui/src/i18n/locales/room.ts), copied so the two screens say
  * the same thing; placeholders such as {room} are filled with `fillRoom`.
  */
-type Messages = Record<"roomNowPlaying" | "roomNothingPlaying" | "roomStarting" | "roomPaused" | "roomPause" | "roomResume" | "roomNext" | "roomPrevious" | "roomPreviousChapter" | "roomNextChapter" | "roomSkipBack" | "roomSkipForward" | "roomSeek" | "roomVolume" | "roomSourceMusic" | "roomSourceVideo" | "roomSourceBooks" | "roomSourceMovies" | "roomSourceEcho" | "roomCommandFailed" | "roomLastPlayed" | "roomTimersTitle" | "roomTimersElsewhere" | "roomTimerUnnamed" | "roomTimerPaused" | "roomTimerRinging" | "roomTimerEnded" | "roomTimerEndedAt" | "roomBookChapterOf" | "roomBookPosition" | "roomBookLeft" | "roomUpNext" | "roomUpNextIdle" | "roomUpNextNothing" | "roomUpNextStation" | "roomUpNextElsewhere" | "roomUpNextElsewhereUnnamed" | "roomRecentHere" | "roomRecentEmpty" | "roomQueueLoadFailed" | "roomSwitcher" | "roomPlayingShort" | "roomOffline" | "roomNotAllowed" | "roomSwitchToRoom" | "roomSwitchHint" | "roomPickRoom" | "roomNoRooms" | "roomNoRoomsHint" | "roomVolumeDown" | "roomVolumeUp" | "roomTimersNone" | "roomTimersNoneHint" | "roomTimersOff" | "roomTimerAlert" | "roomTimerAlertUnplaced" | "roomDismiss", string>;
+type Messages = Record<"roomNowPlaying" | "roomNothingPlaying" | "roomStarting" | "roomPaused" | "roomPause" | "roomResume" | "roomNext" | "roomPrevious" | "roomPreviousChapter" | "roomNextChapter" | "roomSkipBack" | "roomSkipForward" | "roomSeek" | "roomVolume" | "roomSourceMusic" | "roomSourceVideo" | "roomSourceBooks" | "roomSourceMovies" | "roomSourceEcho" | "roomCommandFailed" | "roomLastPlayed" | "roomTimersTitle" | "roomTimersElsewhere" | "roomTimerUnnamed" | "roomTimerPaused" | "roomTimerRinging" | "roomTimerEnded" | "roomTimerEndedAt" | "roomBookChapterOf" | "roomBookPosition" | "roomBookLeft" | "roomUpNext" | "roomUpNextIdle" | "roomUpNextNothing" | "roomUpNextStation" | "roomUpNextElsewhere" | "roomUpNextElsewhereUnnamed" | "roomRecentHere" | "roomRecentEmpty" | "roomQueueLoadFailed" | "roomSwitcher" | "roomPlayingShort" | "roomOffline" | "roomNotAllowed" | "roomSwitchToRoom" | "roomSwitchHint" | "roomPickRoom" | "roomNoRooms" | "roomNoRoomsHint" | "roomVolumeDown" | "roomVolumeUp" | "roomTimersNone" | "roomTimersNoneHint" | "roomTimersOff" | "roomTimerAlert" | "roomTimerAlertUnplaced" | "roomDismiss" | "roomTabMusic" | "roomPlayIn", string>;
 
 export const roomMessages: Record<Language, Messages> = {
   "en": {
@@ -66,6 +66,8 @@ export const roomMessages: Record<Language, Messages> = {
     roomTimerAlert: "{name} is ringing in the {room}",
     roomTimerAlertUnplaced: "{name} is ringing",
     roomDismiss: "Dismiss",
+    roomTabMusic: "Music",
+    roomPlayIn: "Play in {room}",
   },
   "pl": {
     roomNowPlaying: "Teraz gra",
@@ -125,6 +127,8 @@ export const roomMessages: Record<Language, Messages> = {
     roomTimerAlert: "{name} dzwoni w pomieszczeniu {room}",
     roomTimerAlertUnplaced: "{name} dzwoni",
     roomDismiss: "Zamknij",
+    roomTabMusic: "Muzyka",
+    roomPlayIn: "Odtwórz: {room}",
   },
   "de": {
     roomNowPlaying: "Läuft gerade",
@@ -184,6 +188,8 @@ export const roomMessages: Record<Language, Messages> = {
     roomTimerAlert: "{name} klingelt in {room}",
     roomTimerAlertUnplaced: "{name} klingelt",
     roomDismiss: "Schließen",
+    roomTabMusic: "Musik",
+    roomPlayIn: "In {room} abspielen",
   },
   "fr": {
     roomNowPlaying: "En cours de lecture",
@@ -243,6 +249,8 @@ export const roomMessages: Record<Language, Messages> = {
     roomTimerAlert: "{name} sonne dans {room}",
     roomTimerAlertUnplaced: "{name} sonne",
     roomDismiss: "Fermer",
+    roomTabMusic: "Musique",
+    roomPlayIn: "Lire dans : {room}",
   },
   "es": {
     roomNowPlaying: "Reproduciendo",
@@ -302,6 +310,8 @@ export const roomMessages: Record<Language, Messages> = {
     roomTimerAlert: "{name} está sonando en {room}",
     roomTimerAlertUnplaced: "{name} está sonando",
     roomDismiss: "Cerrar",
+    roomTabMusic: "Música",
+    roomPlayIn: "Reproducir en {room}",
   },
   "pt-BR": {
     roomNowPlaying: "Tocando agora",
@@ -361,6 +371,8 @@ export const roomMessages: Record<Language, Messages> = {
     roomTimerAlert: "{name} está tocando em {room}",
     roomTimerAlertUnplaced: "{name} está tocando",
     roomDismiss: "Fechar",
+    roomTabMusic: "Música",
+    roomPlayIn: "Tocar em {room}",
   },
   "ru": {
     roomNowPlaying: "Сейчас играет",
@@ -420,6 +432,8 @@ export const roomMessages: Record<Language, Messages> = {
     roomTimerAlert: "{name}: звонит в комнате {room}",
     roomTimerAlertUnplaced: "{name}: звонит",
     roomDismiss: "Закрыть",
+    roomTabMusic: "Музыка",
+    roomPlayIn: "Включить: {room}",
   },
   "ja": {
     roomNowPlaying: "再生中",
@@ -479,6 +493,8 @@ export const roomMessages: Record<Language, Messages> = {
     roomTimerAlert: "{room}で{name}が鳴っています",
     roomTimerAlertUnplaced: "{name}が鳴っています",
     roomDismiss: "閉じる",
+    roomTabMusic: "音楽",
+    roomPlayIn: "{room}で再生",
   },
   "hu": {
     roomNowPlaying: "Most szól",
@@ -538,6 +554,8 @@ export const roomMessages: Record<Language, Messages> = {
     roomTimerAlert: "{name} csörög itt: {room}",
     roomTimerAlertUnplaced: "{name} csörög",
     roomDismiss: "Bezárás",
+    roomTabMusic: "Zene",
+    roomPlayIn: "Lejátszás itt: {room}",
   },
 };
 

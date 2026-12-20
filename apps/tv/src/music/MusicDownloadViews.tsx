@@ -14,7 +14,7 @@ import {
   type MusicCollectionKind, type MusicDownloadCollection, type MusicDownloadProgress, type MusicDownloadsView,
 } from "./musicDownloads";
 import type { MusicAppPage } from "./MusicPlaylistScreens";
-import type { MusicSession } from "./musicSession";
+import { useMusicRoomRemote, type MusicStarter } from "./musicRemote";
 import { MusicArtwork, MusicTrackRow } from "./MusicTrackRow";
 import { musicDownloads, useMusicDownloads } from "./useMusicDownloads";
 
@@ -55,7 +55,9 @@ type CollectionButtonProps =
 /** An album or playlist page's Download button, showing how far its download got. */
 export function MusicCollectionDownloadButton({ t, ...props }: CollectionButtonProps & { t: Translate }) {
   const view = useMusicDownloads();
-  if (!view.available || !props.page.tracks.length) return null;
+  // Room mode browses the Alexa profile's music for an Echo: nothing to save on this phone.
+  const remote = useMusicRoomRemote();
+  if (remote || !view.available || !props.page.tracks.length) return null;
   const id = props.kind === "album" ? props.page.browseId : props.kind === "playlist" ? props.page.playlistId : props.page.id;
   const progress = musicCollectionProgress(view, musicDownloadCollection(view, props.kind, id));
   const download = () => void (props.kind === "album" ? musicDownloads.downloadAlbum(props.page)
@@ -82,15 +84,16 @@ function collectionPage(entry: MusicDownloadCollection): MusicAppPage {
  * playlist to remove it; a song is removed from its menu.
  */
 export function MusicDownloadsSection({ api, session, t, language, playingId, onOpen }: {
-  api: MusicApi; session: MusicSession; t: Translate; language: Language; playingId: string | null; onOpen: (page: MusicAppPage) => void;
+  api: MusicApi; session: MusicStarter; t: Translate; language: Language; playingId: string | null; onOpen: (page: MusicAppPage) => void;
 }) {
   const view = useMusicDownloads();
+  const remote = useMusicRoomRemote();
   const [free, setFree] = useState<number | null>(null);
   const collections = musicDownloadCollections(view);
   const singles = musicDownloadedSingles(view);
   const used = musicDownloadBytes(view);
   useEffect(() => { void musicDownloads.freeBytes().then(setFree); }, [used]);
-  if (!view.available) return null;
+  if (remote || !view.available) return null;
   const locale = localeTags[language];
   const any = collections.length > 0 || singles.length > 0;
   const deleteAll = () => Alert.alert(t("deleteAllDownloads"), t("musicDeleteAllDownloadsConfirm"), [

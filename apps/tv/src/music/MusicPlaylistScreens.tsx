@@ -9,6 +9,7 @@ import type { MusicApi, MusicTrack, MusicUserPlaylist, MusicUserPlaylistPage } f
 import { MusicAddAllToPlaylistChip } from "./MusicAddAllToPlaylistChip";
 import { MusicCollectionDownloadButton } from "./MusicDownloadViews";
 import { MusicIcon } from "./MusicIcon";
+import { useMusicRoomRemote } from "./musicRemote";
 import { PageFrame, usePageData, type MusicPage, type PageProps } from "./MusicPages";
 import { formatSongCount } from "./musicSongCount";
 import { durationLabel, MusicArtwork, MusicTrackRow } from "./MusicTrackRow";
@@ -84,6 +85,7 @@ export function MusicUserPlaylistScreen({ api, session, t, language, playingId, 
   const { data: playlist, setData, failed, retry } = usePageData<MusicUserPlaylistPage>(load);
   const [editing, setEditing] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const remote = useMusicRoomRemote();
   const tracks = playlist?.tracks ?? [];
   const play = useCallback((options: { shuffle?: boolean; startAt?: string } = {}) => {
     if (playlist) void session.playTracks(playlist.tracks, { from: playlist.title, ...options });
@@ -120,10 +122,10 @@ export function MusicUserPlaylistScreen({ api, session, t, language, playingId, 
       <View style={styles.actions}>
         <PhoneChip primary label={t("musicPlay")} disabled={!tracks.length} onPress={() => play()} />
         <PhoneChip label={t("musicShuffle")} disabled={tracks.length < 2} onPress={() => play({ shuffle: true })} />
-        <PhoneChip label={t("musicRenamePlaylist")} onPress={() => setRenaming(true)} />
+        {remote ? null : <PhoneChip label={t("musicRenamePlaylist")} onPress={() => setRenaming(true)} />}
         {tracks.length ? <MusicAddAllToPlaylistChip t={t} tracks={tracks} excludeId={playlist.id} /> : null}
-        {tracks.length ? <PhoneChip label={editing ? t("musicDoneEditing") : t("musicEditPlaylist")} onPress={() => setEditing(!editing)} /> : null}
-        <PhoneChip label={t("musicDelete")} onPress={confirmDelete} />
+        {tracks.length && !remote ? <PhoneChip label={editing ? t("musicDoneEditing") : t("musicEditPlaylist")} onPress={() => setEditing(!editing)} /> : null}
+        {remote ? null : <PhoneChip label={t("musicDelete")} onPress={confirmDelete} />}
       </View>
       <MusicCollectionDownloadButton kind="mine" page={playlist} t={t} />
     </View>
