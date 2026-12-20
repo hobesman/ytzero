@@ -797,6 +797,8 @@ export const hu: Locale = {
     sessionQueueAdd: "Hozzáadás a lejátszási sorhoz",
     sessionQueueRemove: "Eltávolítás a lejátszási sorból",
     sessionQueueAdded: "Hozzáadva a lejátszási sorhoz",
+    sessionQueuePlayNext: "Lejátszás következőként",
+    sessionQueuePlayingNext: "Következőként lesz lejátszva",
     sessionQueueRemoved: "Eltávolítva a lejátszási sorból",
     sessionQueueEmpty: "A lejátszási sorod üres",
     sessionQueueClear: "Sor törlése",

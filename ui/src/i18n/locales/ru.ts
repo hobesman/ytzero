@@ -891,6 +891,8 @@ export const ru: Locale = {
     "sessionQueueAdd": "Добавить в игру Очередь",
     "sessionQueueRemove": "Удалить из игровой очереди",
     "sessionQueueAdded": "Добавлено для игры в очередь",
+    "sessionQueuePlayNext": "Воспроизвести следующим",
+    "sessionQueuePlayingNext": "Будет воспроизведено следующим",
     "sessionQueueRemoved": "Удалены из игровой очереди",
     "sessionQueueEmpty": "Ваша игровая очередь пуста",
     "sessionQueueClear": "Чистая очередь",

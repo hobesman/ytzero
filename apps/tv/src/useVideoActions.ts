@@ -11,7 +11,8 @@ import { visibleTvVideoCardActions, type TvVideoCardActionId, type VideoCardActi
 export const fullyWatched = (video: Video): boolean => video.watched === 1 && !partlyWatched(video);
 
 export type VideoActionView ="actions" | "schedule" | "playlists";
-export type VideoActionItem = "channel" | TvVideoCardActionId;
+/** `playNext` sits beside the queue action once the queue has something in it. */
+export type VideoActionItem = "channel" | "playNext" | TvVideoCardActionId;
 
 export const scheduleBuckets: Array<{ bucket: Bucket; label: "scheduleToday" | "scheduleTonight" | "scheduleTomorrow" | "scheduleTomorrowEvening" | "scheduleWeekend" }> = [
   { bucket: "today", label: "scheduleToday" },
@@ -100,8 +101,14 @@ export function useVideoActions({ api, actionConfig, video, onClose, onRemove, o
       });
   }, [api, busy, currentVideo]);
 
-  const selectAction = useCallback((id: TvVideoCardActionId) => {
-    if (busy || verifiedId !== currentVideo.video_id || !actions.includes(id)) return;
+  const selectAction = useCallback((id: Exclude<VideoActionItem, "channel">) => {
+    if (busy || verifiedId !== currentVideo.video_id) return;
+    if (id === "playNext") {
+      queue.addNext(currentVideo);
+      onClose();
+      return;
+    }
+    if (!actions.includes(id)) return;
     if (id === "sessionQueue") {
       if (queued) queue.remove(currentVideo.video_id);
       else if (queue.items.length < SESSION_QUEUE_LIMIT) queue.add(currentVideo);
@@ -184,8 +191,9 @@ export function useVideoActions({ api, actionConfig, video, onClose, onRemove, o
     }, false);
   }, [api, busy, currentVideo, run]);
 
-  const actionLabel = (id: TvVideoCardActionId): string => {
+  const actionLabel = (id: Exclude<VideoActionItem, "channel">): string => {
     switch (id) {
+      case "playNext": return t("playNext");
       case "sessionQueue": return t(queued ? "removeFromQueue" : queue.items.length >= SESSION_QUEUE_LIMIT ? "queueFull" : "addToQueue");
       case "schedule": return t("scheduleVideo");
       case "playlist": return t("addToPlaylist");
@@ -196,11 +204,13 @@ export function useVideoActions({ api, actionConfig, video, onClose, onRemove, o
       case "remove": return t("removeFromHistory");
     }
   };
+  const queueFull = !queued && queue.items.length >= SESSION_QUEUE_LIMIT;
+  // With an empty queue, "Play next" would only repeat "Add to queue".
+  const playNext = queue.items.length > 0 && !queueFull;
   const mainItems: VideoActionItem[] = [
     ...(currentVideo.channel_id ? ["channel" as const] : []),
-    ...actions,
+    ...actions.flatMap((id): VideoActionItem[] => id === "sessionQueue" && playNext ? ["playNext", id] : [id]),
   ];
-  const queueFull = !queued && queue.items.length >= SESSION_QUEUE_LIMIT;
   return {
     view, currentVideo, playlists, busy, error, verified: verifiedId === currentVideo.video_id, metadataError, queued, queueFull,
     mainItems, close, goBack, selectAction, chooseSchedule, togglePlaylist, actionLabel,

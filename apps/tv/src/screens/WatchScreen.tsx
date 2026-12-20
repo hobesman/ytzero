@@ -96,6 +96,12 @@ export function WatchScreen({ api, incognito, isChild, language, t, video: initi
   const returnToBrowse = useRef(autoplay && !phone);
   const queue = useSessionQueue();
   const queued = queue.items.some((item) => item.video_id === video.video_id);
+  // "Play next" from anywhere goes after this video while it is open.
+  const setQueuePlaying = queue.setPlaying;
+  useEffect(() => {
+    setQueuePlaying(video.video_id);
+    return () => setQueuePlaying(null);
+  }, [setQueuePlaying, video.video_id]);
   const sequence = usePlaybackSequence(api, video, queueContext, settings);
   // The phone details page lists the run ahead; the TV layout keeps its own queue sheet.
   const upcoming = useUpcomingQueue({ api, video, context: sequence.context, direction: sequence.direction, next: sequence.next, enabled: phone });

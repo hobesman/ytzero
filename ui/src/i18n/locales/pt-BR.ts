@@ -891,6 +891,8 @@ export const ptBR: Locale = {
     "sessionQueueAdd": "Adicionar à fila de reprodução",
     "sessionQueueRemove": "Remover da fila de reprodução",
     "sessionQueueAdded": "Adicionado à fila de reprodução",
+    "sessionQueuePlayNext": "Reproduzir em seguida",
+    "sessionQueuePlayingNext": "Será reproduzido em seguida",
     "sessionQueueRemoved": "Removido da fila de reprodução",
     "sessionQueueEmpty": "Sua fila de reprodução está vazia",
     "sessionQueueClear": "Limpar fila",

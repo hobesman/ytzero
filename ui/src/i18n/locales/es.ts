@@ -895,6 +895,8 @@ export const es: Locale = {
     sessionQueueAdd: "Añadir a la cola de reproducción",
     sessionQueueRemove: "Quitar de la cola de reproducción",
     sessionQueueAdded: "Añadido a la cola de reproducción",
+    sessionQueuePlayNext: "Reproducir a continuación",
+    sessionQueuePlayingNext: "Se reproducirá a continuación",
     sessionQueueRemoved: "Eliminado de la cola de reproducción",
     sessionQueueEmpty: "Tu cola de reproducción está vacía",
     sessionQueueClear: "Vaciar cola",

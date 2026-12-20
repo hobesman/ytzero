@@ -799,6 +799,8 @@ export const pl: Locale = {
     sessionQueueAdd: "Dodaj do kolejki",
     sessionQueueRemove: "Usuń z kolejki odtwarzania",
     sessionQueueAdded: "Dodano do kolejki odtwarzania",
+    sessionQueuePlayNext: "Odtwórz jako następny",
+    sessionQueuePlayingNext: "Zostanie odtworzony jako następny",
     sessionQueueRemoved: "Usunięto z kolejki odtwarzania",
     sessionQueueEmpty: "Kolejka odtwarzania jest pusta",
     sessionQueueClear: "Wyczyść kolejkę",

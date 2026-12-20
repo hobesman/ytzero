@@ -17,7 +17,7 @@ import { DEFAULT_SCREENSHOT_FILENAME_TEMPLATE, parsePlayerScreenshotFormat } fro
 import { dispatchEnhanceEvent, ENHANCE_BRIDGE_EVENTS, ENHANCE_BRIDGE_VERSION, parseEnhanceEventDetail, parseEnhancePlayerEvent, resolveEnhanceContentType, sendPlayerCommand, type EnhancePlayerState } from "../enhanceBridge";
 import { subscribeServerEvent } from "../serverEvents";
 import { isPlaybackQueueContext, type PlaybackQueueContext } from "../playbackQueue";
-import { sessionPlayQueueContext, useSessionPlayQueue } from "../sessionPlayQueue";
+import { sessionPlayQueueContext, setSessionPlayQueuePlaying, useSessionPlayQueue } from "../sessionPlayQueue";
 import { effectivePlaybackQueue } from "../sessionPlayQueuePlayback";
 import { isContinuousPlaylistQueue, playbackEndAction } from "../playlistPlayback";
 import { restoreSidebarVisibility } from "../app-shell/sidebarVisibility";
@@ -63,6 +63,10 @@ export function useWatchPageController(audioModeRequested: boolean = false) {
     };
   }, [location.state, playlistId, playlistSort, feedContext, feedTags, feedShowAll, feedSort]);
   const sessionQueueItems = useSessionPlayQueue();
+  useEffect(() => {
+    setSessionPlayQueuePlaying(id ?? null);
+    return () => setSessionPlayQueuePlaying(null);
+  }, [id]);
   const sessionQueue = useMemo(() => sessionPlayQueueContext(sessionQueueItems), [sessionQueueItems]);
   const [video, setVideo] = useState<Video | null>(null);
   // useUpNextQueue keys its prefetch effect by queue identity. Keep that

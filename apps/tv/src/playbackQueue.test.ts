@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addQueueVideo, browseQueue, effectiveQueue, moveQueueVideo, sessionContext, shortsNavigation, shouldAdvanceQueue, type PlaybackQueueContext } from "./playbackQueue";
+import { addQueueVideo, browseQueue, effectiveQueue, moveQueueVideo, queueVideoNext, sessionContext, shortsNavigation, shouldAdvanceQueue, type PlaybackQueueContext } from "./playbackQueue";
 import { queueMessages } from "./queueMessages";
 import { LANGUAGE_CODES } from "../../../shared/uiLanguages";
 import { YtZeroApi } from "./api";
@@ -33,6 +33,16 @@ describe("TV playback queue", () => {
     const moved = moveQueueVideo(items, a.video_id, 1);
     expect(moved).toEqual([b, a]);
     expect(moveQueueVideo(moved, a.video_id, -1)).toEqual(items);
+  });
+  test("play next goes right after the playing video, or first", () => {
+    expect(queueVideoNext([a, b], c, null)).toEqual([c, a, b]);
+    expect(queueVideoNext([a, b], c, a.video_id)).toEqual([a, c, b]);
+    // The playing one isn't queued: it plays ahead of the whole queue.
+    expect(queueVideoNext([a, b], c, "elsewhere00")).toEqual([c, a, b]);
+    // Already queued: it moves rather than appearing twice; the playing one stays.
+    expect(queueVideoNext([a, b, c], c, a.video_id)).toEqual([a, c, b]);
+    const items = [a, b];
+    expect(queueVideoNext(items, a, a.video_id)).toBe(items);
   });
   test("explicit queue wins; clearing it restores the exact original feed context", () => {
     expect(effectiveQueue(a.video_id, feed, [b, c])).toEqual({ version: 1, kind: "session", ids: [a.video_id, b.video_id, c.video_id] });
