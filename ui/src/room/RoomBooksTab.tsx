@@ -64,6 +64,7 @@ function BookView({ bookId, roomName, play, playingChapter }: {
         {saved === null ? t("roomPlayIn", { room: roomName }) : t("roomBookResumeIn", { room: roomName, time: clockDuration(saved * 1000) })}
       </Button>
     </MusicDetailHeader>
+    {data.description ? <p className="room-books__description">{data.description}</p> : null}
     {data.chapters.length ? <section className="music-shelf">
       <SectionHeader title={t("roomBookChapters")} level={2} description={t("roomBookChaptersHint", { room: roomName })} />
       <List className="room-books__chapters">

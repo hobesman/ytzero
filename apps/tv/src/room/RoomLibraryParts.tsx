@@ -146,8 +146,12 @@ export function RoomDetailHead({ source, poster, icon, title, detail, children }
   </View>;
 }
 
+/** A book's description or a title's overview: its first lines, and the rest on a tap, as comments open. */
 export function RoomParagraph({ text }: { text: string }) {
-  return <Text style={styles.paragraph}>{text}</Text>;
+  const [expanded, setExpanded] = useState(false);
+  return <Pressable accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={text} onPress={() => setExpanded((value) => !value)}>
+    <Text numberOfLines={expanded ? undefined : 6} style={styles.paragraph}>{text}</Text>
+  </Pressable>;
 }
 
 const styles = StyleSheet.create({

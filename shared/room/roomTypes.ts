@@ -131,6 +131,8 @@ export type RoomBookChapter = { index: number; start: number; end: number; title
 
 export type RoomBook = {
   id: string; libraryId: string; title: string; subtitle: string | null; author: string; narrator: string | null;
+  /** The publisher's blurb as plain text; null when there is none, absent from a server too old to send it. */
+  description?: string | null;
   series: { id: string; name: string; sequence: string | null }[]; duration: number; files: number; chapters: RoomBookChapter[];
   progress: { currentTime: number; progress: number; isFinished: boolean; lastUpdate: number } | null;
 };

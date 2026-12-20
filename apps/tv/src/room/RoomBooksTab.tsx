@@ -8,7 +8,7 @@ import { clockDuration } from "../../../../shared/room/roomState";
 import type { RoomApi, RoomBook, RoomBookSummary, RoomCurrent, RoomLibrarySort } from "./roomApi";
 import { BOOK_SORTS, bookCurrentChapter, bookDetail, bookSavedAt, bookStarted, titleLength, withoutRepeats } from "./roomLibrary";
 import {
-  RoomChips, RoomCoverRow, RoomCoverTile, RoomDetailHead, RoomHeading, RoomHint, RoomLoading, RoomNote, RoomPageBar, RoomSearchField, RoomShelf, useLoad,
+  RoomChips, RoomCoverRow, RoomCoverTile, RoomDetailHead, RoomHeading, RoomHint, RoomLoading, RoomNote, RoomPageBar, RoomParagraph, RoomSearchField, RoomShelf, useLoad,
 } from "./RoomLibraryParts";
 import { fillRoom } from "./roomMessages";
 
@@ -142,6 +142,7 @@ function BookPage({ api, bookId, roomName, t, onPlay, playingChapter }: {
         label: saved === null ? fillRoom(t("roomPlayIn"), { room: roomName }) : fillRoom(t("roomBookResumeIn"), { room: roomName, time: clockDuration(saved * 1000) }) }]} />
     </RoomDetailHead>,
   ];
+  if (book.description) rows.push(<RoomParagraph key="description" text={book.description} />);
   if (book.chapters.length) {
     rows.push(<RoomHeading key="chapters" title={t("roomBookChapters")} hint={fillRoom(t("roomBookChaptersHint"), { room: roomName })} />);
     book.chapters.forEach((chapter) => rows.push(<RoomCoverRow key={`chapter:${chapter.index}`} icon="book" current={chapter.index === marked}

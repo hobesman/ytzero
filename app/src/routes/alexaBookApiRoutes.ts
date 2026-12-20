@@ -45,7 +45,7 @@ const withProgress = (book: BookSummary, progress: Map<string, BookProgress>) =>
 
 const publicBook = (book: Book, saved: BookProgress | null) => ({
   id: book.id, libraryId: book.libraryId, title: book.title, subtitle: book.subtitle, author: book.author, narrator: book.narrator,
-  series: book.series, duration: book.duration, files: book.tracks.length,
+  description: book.description ?? null, series: book.series, duration: book.duration, files: book.tracks.length,
   chapters: chaptersOf(book).map((chapter, index) => ({ index, start: chapter.start, end: chapter.end, title: chapter.title })),
   progress: saved ? { currentTime: saved.currentTime, progress: saved.progress, isFinished: saved.isFinished, lastUpdate: saved.lastUpdate } : null,
 });
