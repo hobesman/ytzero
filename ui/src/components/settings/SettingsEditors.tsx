@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { Archive, ArrowDownToLine, Ban, BookmarkPlus, Check, ChevronDown, ChevronUp, Clock, Eye, EyeOff, Filter, GripHorizontal, GripVertical, Headphones, ListFilter, ListMusic, ListPlus, LoaderCircle, Lock, Pencil, Plus, RotateCcw, Trash2, Tv, Undo2, X, Zap } from "lucide-react";
+import { Archive, ArrowDownToLine, Ban, BookmarkPlus, Check, ChevronDown, ChevronUp, Clock, Eye, EyeOff, Filter, GripHorizontal, GripVertical, Headphones, ListFilter, ListMusic, ListPlus, ListStart, LoaderCircle, Lock, Pencil, Plus, RotateCcw, Trash2, Tv, Undo2, X, Zap } from "lucide-react";
 import { api, type Channel, type FilterRule, type Profile, type Rule, type Tag, type UserPlaylist, type UserPlaylistRule, type Video } from "../../api";
 import { emit } from "../../events";
 import { formatVideoCount, useI18n, type I18nKey } from "../../i18n";
@@ -511,6 +511,7 @@ export function SidebarNavEditor({ value, onChange, excludedKeys = new Set<strin
 const VIDEO_CARD_ACTION_ITEMS: Record<VideoCardActionId, { labelKey: I18nKey; icon: typeof Clock }> = {
   schedule: { labelKey: "watchLater", icon: Clock },
   sessionQueue: { labelKey: "sessionQueueAdd", icon: ListPlus },
+  playNext: { labelKey: "sessionQueuePlayNext", icon: ListStart },
   playlist: { labelKey: "addToPlaylist", icon: BookmarkPlus },
   download: { labelKey: "downloadLocally", icon: ArrowDownToLine },
   archive: { labelKey: "reject", icon: Archive },

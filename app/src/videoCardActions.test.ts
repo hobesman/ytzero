@@ -26,6 +26,7 @@ describe("video card action configuration", () => {
       { id: "schedule", hidden: false },
       { id: "playlist", hidden: true },
       { id: "sessionQueue", hidden: false },
+      { id: "playNext", hidden: false },
       { id: "download", hidden: true },
       { id: "archive", hidden: false },
       { id: "watched", hidden: false },
@@ -42,7 +43,7 @@ describe("video card action configuration", () => {
 
   test("normalizes malformed backup values to the default", () => {
     const actions = JSON.parse(normalizeVideoCardActionConfig("bad json")).actions;
-    expect(actions).toHaveLength(9);
+    expect(actions).toHaveLength(10);
     expect(actions.filter((action: { hidden: boolean }) => action.hidden).map((action: { id: string }) => action.id)).toEqual(["playlist", "download", "otherPlaybackMode"]);
   });
 
@@ -55,7 +56,7 @@ describe("video card action configuration", () => {
 
     expect(validateVideoCardSettings({ video_card_action_buttons: browserValue })).toBeNull();
     expect(parseVideoCardActionConfig(browserValue)?.actions.map((action) => action.id)).toEqual([
-      "schedule", "otherPlaybackMode", "remove", "restore", "watched", "archive", "download", "playlist", "sessionQueue",
+      "schedule", "otherPlaybackMode", "remove", "restore", "watched", "archive", "download", "playlist", "playNext", "sessionQueue",
     ]);
     expect(JSON.parse(normalizeVideoCardActionConfig(browserValue)).actions.find((action: { id: string }) => action.id === "archive")?.hidden).toBe(true);
   });

@@ -11,8 +11,7 @@ import { visibleTvVideoCardActions, type TvVideoCardActionId, type VideoCardActi
 export const fullyWatched = (video: Video): boolean => video.watched === 1 && !partlyWatched(video);
 
 export type VideoActionView ="actions" | "schedule" | "playlists";
-/** `playNext` sits beside the queue action once the queue has something in it. */
-export type VideoActionItem = "channel" | "playNext" | TvVideoCardActionId;
+export type VideoActionItem = "channel" | TvVideoCardActionId;
 
 export const scheduleBuckets: Array<{ bucket: Bucket; label: "scheduleToday" | "scheduleTonight" | "scheduleTomorrow" | "scheduleTomorrowEvening" | "scheduleWeekend" }> = [
   { bucket: "today", label: "scheduleToday" },
@@ -65,8 +64,8 @@ export function useVideoActions({ api, actionConfig, video, onClose, onRemove, o
   }, [busy, close, view]);
 
   const actions = useMemo(
-    () => visibleTvVideoCardActions(actionConfig, currentVideo, Boolean(onRemove), queued),
-    [actionConfig, currentVideo, onRemove, queued],
+    () => visibleTvVideoCardActions(actionConfig, currentVideo, Boolean(onRemove), queued, queue.items.length),
+    [actionConfig, currentVideo, onRemove, queued, queue.items.length],
   );
 
   const updateVideo = useCallback((next: Video) => {
@@ -102,13 +101,12 @@ export function useVideoActions({ api, actionConfig, video, onClose, onRemove, o
   }, [api, busy, currentVideo]);
 
   const selectAction = useCallback((id: Exclude<VideoActionItem, "channel">) => {
-    if (busy || verifiedId !== currentVideo.video_id) return;
+    if (busy || verifiedId !== currentVideo.video_id || !actions.includes(id)) return;
     if (id === "playNext") {
       queue.addNext(currentVideo);
       onClose();
       return;
     }
-    if (!actions.includes(id)) return;
     if (id === "sessionQueue") {
       if (queued) queue.remove(currentVideo.video_id);
       else if (queue.items.length < SESSION_QUEUE_LIMIT) queue.add(currentVideo);
@@ -205,11 +203,9 @@ export function useVideoActions({ api, actionConfig, video, onClose, onRemove, o
     }
   };
   const queueFull = !queued && queue.items.length >= SESSION_QUEUE_LIMIT;
-  // With an empty queue, "Play next" would only repeat "Add to queue".
-  const playNext = queue.items.length > 0 && !queueFull;
   const mainItems: VideoActionItem[] = [
     ...(currentVideo.channel_id ? ["channel" as const] : []),
-    ...actions.flatMap((id): VideoActionItem[] => id === "sessionQueue" && playNext ? ["playNext", id] : [id]),
+    ...actions,
   ];
   return {
     view, currentVideo, playlists, busy, error, verified: verifiedId === currentVideo.video_id, metadataError, queued, queueFull,

@@ -43,6 +43,16 @@ describe("TV video card actions", () => {
     expect(visibleTvVideoCardActions(config, video)).toEqual(["schedule", "archive", "download", "playlist", "sessionQueue"]);
   });
 
+  test("play next shows beside the queue action once the queue has videos, and not with a full queue", () => {
+    const config = tvVideoCardActionConfig(null);
+    expect(visibleTvVideoCardActions(config, video)).not.toContain("playNext");
+    expect(visibleTvVideoCardActions(config, video, false, false, 2)).toEqual(expect.arrayContaining(["sessionQueue", "playNext"]));
+    const ids = visibleTvVideoCardActions(config, video, false, false, 2);
+    expect(ids.indexOf("playNext")).toBe(ids.indexOf("sessionQueue") + 1);
+    expect(visibleTvVideoCardActions(config, video, false, false, 100)).not.toContain("playNext");
+    expect(visibleTvVideoCardActions(config, video, false, true, 100)).toContain("playNext");
+  });
+
   test("restoration is useful only for rejected, unwatched videos", () => {
     const config = tvVideoCardActionConfig(null);
     expect(visibleTvVideoCardActions(config, video)).not.toContain("restore");
