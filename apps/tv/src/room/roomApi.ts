@@ -13,6 +13,14 @@ export type {
  * queues and library belong to it, and any signed-in adult profile may
  * control them without signing in as it (see the server's alexaRoomRemote.ts).
  */
+/**
+ * A video for the room's Echo, through the Hoban Tube skill: one video (its
+ * title and channel let the skill find one YT Zero doesn't have), a followed
+ * channel's latest or a shuffle of it, or a YouTube playlist.
+ */
+export type RoomVideoRequest = { kind: "video"; videoId: string; title?: string; channel?: string }
+  | { kind: "latest" | "shuffle"; channelId: string } | { kind: "playlist"; playlistId: string };
+
 /** What the room plays: songs in order, or a station from a seed. */
 export type RoomQueueRequest = { title: string } & ({ videoIds: string[] } | { seed: MusicSeed });
 
@@ -100,6 +108,11 @@ export class RoomApi {
   /** Saves the room's queue (songs, or a station seed such as an album) and starts it on the room's Echo. */
   playQueue(name: string, queue: RoomQueueRequest): Promise<{ error?: string }> {
     return this.request(`${room(name)}/queue`, { method: "PUT", body: JSON.stringify({ ...queue, play: true }) }, 30_000);
+  }
+
+  /** Asks the room's Echo to play a video, a channel or a playlist. */
+  playVideo(name: string, request: RoomVideoRequest): Promise<{ via?: string; error?: string }> {
+    return this.request(`${room(name)}/video`, { method: "POST", body: JSON.stringify(request) }, 30_000);
   }
 
   /** Every Alexa timer on the account, each with the room it belongs to. */

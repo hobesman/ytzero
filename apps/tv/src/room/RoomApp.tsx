@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import type { YtZeroApi } from "../api";
+import { YtZeroApi } from "../api";
 import { TvEmptyState } from "../components/TvEmptyState";
 import { loadRoom, saveRoom } from "../devicePreferences";
 import { deviceStore } from "../deviceStore";
 import type { Translate } from "../i18n";
+import { SidebarIcon } from "../components/SidebarIcon";
 import { MusicApi } from "../music/musicApi";
 import { MusicIcon } from "../music/MusicIcon";
 import type { MusicAppPage } from "../music/MusicPlaylistScreens";
@@ -15,10 +16,12 @@ import { phoneColors, phoneMetrics, phoneType } from "../phone/phoneTheme";
 import type { Language } from "../types";
 import { findRoom, roomDisplay } from "../../../../shared/room/roomState";
 import { timerName, timerWhere } from "../../../../shared/room/timerDisplay";
-import { ROOM_REMOTE_HEADER, RoomApi, type RoomQueueRequest, type RoomTimer } from "./roomApi";
+import { ROOM_REMOTE_HEADER, RoomApi, type RoomQueueRequest, type RoomTimer, type RoomVideoRequest } from "./roomApi";
 import { RoomIcon } from "./RoomIcon";
 import { RoomMusicTab, type RoomMusicSection } from "./RoomMusicTab";
 import { roomMusicStarter } from "./roomMusicStarter";
+import type { RoomTubePage } from "./roomTube";
+import { RoomTubeTab } from "./RoomTubeTab";
 import { fillRoom } from "./roomMessages";
 import { RoomNowPlaying } from "./RoomNowPlaying";
 import { RoomQueue } from "./RoomQueue";
@@ -26,7 +29,7 @@ import { RoomTimerChip, RoomTimersScreen } from "./RoomTimers";
 import { newlyRinging } from "./timerAlerts";
 import { useNow, useRoomTimers, useRooms, useSkillNames } from "./useRoomState";
 
-type Tab = "now" | "music" | "timers";
+type Tab = "now" | "music" | "tube" | "timers";
 
 type Props = {
   api: YtZeroApi; instanceUrl: string; accessToken: string | undefined; t: Translate; language: Language; profiles: PhoneProfiles;
@@ -60,12 +63,14 @@ function useTimerAlerts(timers: RoomTimer[]) {
  * Room mode: a remote for the Alexa rooms, like the web room page on a wall
  * tablet. Every request runs as the Alexa profile (see RoomApi), so any adult
  * profile can control the rooms. The room bar picks the room; the tabs are its
- * now playing, the Alexa profile's music to play there, and the house's timers.
+ * now playing, the Alexa profile's music and videos to play there, and the
+ * house's timers.
  */
 export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, settings, modeSwitch }: Props) {
   const roomApi = useMemo(() => new RoomApi(instanceUrl, accessToken), [accessToken, instanceUrl]);
   // The room header makes the music screens read the Alexa profile's music, not this profile's.
   const musicApi = useMemo(() => new MusicApi(instanceUrl, accessToken, { [ROOM_REMOTE_HEADER]: "1" }), [accessToken, instanceUrl]);
+  const tubeApi = useMemo(() => new YtZeroApi(instanceUrl, accessToken, { [ROOM_REMOTE_HEADER]: "1" }), [accessToken, instanceUrl]);
   const { snapshot, offline, forbidden, controls, command } = useRooms(roomApi);
   const { timers, off: timersOff } = useRoomTimers(roomApi);
   const names = useSkillNames(roomApi);
@@ -79,6 +84,9 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
   const [musicPages, setMusicPages] = useState<MusicAppPage[]>([]);
   const openMusicPage = useCallback((page: MusicAppPage) => setMusicPages((open) => [...open.slice(-9), page]), []);
   const closeMusicPage = useCallback(() => setMusicPages((open) => open.slice(0, -1)), []);
+  const [tubePages, setTubePages] = useState<RoomTubePage[]>([]);
+  const openTubePage = useCallback((page: RoomTubePage) => setTubePages((open) => [...open.slice(-9), page]), []);
+  const closeTubePage = useCallback(() => setTubePages((open) => open.slice(0, -1)), []);
 
   useEffect(() => {
     let live = true;
@@ -105,11 +113,12 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
       if (account) { setAccount(false); return true; }
       if (settingsOpen) { setSettingsOpen(false); return true; }
       if (tab === "music" && musicPages.length) { closeMusicPage(); return true; }
+      if (tab === "tube" && tubePages.length) { closeTubePage(); return true; }
       if (tab !== "now") { setTab("now"); return true; }
       return false;
     });
     return () => subscription.remove();
-  }, [account, closeMusicPage, musicPages.length, picking, settingsOpen, tab]);
+  }, [account, closeMusicPage, closeTubePage, musicPages.length, picking, settingsOpen, tab, tubePages.length]);
 
   const playSongs = (songs: { videoId: string }[], from: number, title: string) => {
     if (!roomName) return;
@@ -132,13 +141,21 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
       void commandRef.current(target, "play", () => roomApi.playQueue(target, request));
     },
   }), [musicApi, roomApi, t]);
+  const playVideo = useCallback((request: RoomVideoRequest) => {
+    const target = roomRef.current;
+    if (!target) return;
+    setTab("now");
+    void commandRef.current(target, "play", () => roomApi.playVideo(target, request));
+  }, [roomApi]);
   const [musicSeen, setMusicSeen] = useState(false);
   if (tab === "music" && !musicSeen) setMusicSeen(true);
+  const [tubeSeen, setTubeSeen] = useState(false);
+  if (tab === "tube" && !tubeSeen) setTubeSeen(true);
   const playingId = room?.current?.origin === "music" ? room.current.videoId ?? null : null;
 
   const body = forbidden ? <TvEmptyState compact title={t("roomNotAllowed")} />
     : snapshot && !rooms.length ? <TvEmptyState compact title={t("roomNoRooms")} description={t("roomNoRoomsHint")} />
-    : tab === "music" ? null
+    : tab === "music" || tab === "tube" ? null
     : tab === "timers" ? <RoomTimersScreen timers={timers} off={timersOff} roomName={roomName} t={t} language={language} />
     : <ScrollView contentContainerStyle={styles.scroll}>
       {snapshot && room ? <>
@@ -150,6 +167,7 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
   const tabs: { key: Tab; label: string; icon: React.ReactNode }[] = [
     { key: "now", label: t("roomNowPlaying"), icon: <RoomIcon name="speaker" color={tab === "now" ? phoneColors.text : phoneColors.textMuted} size={24} /> },
     { key: "music", label: t("roomTabMusic"), icon: <MusicIcon name="note" color={tab === "music" ? phoneColors.text : phoneColors.textMuted} size={24} /> },
+    { key: "tube", label: t("roomTabTube"), icon: <SidebarIcon name="subscriptions" color={tab === "tube" ? phoneColors.text : phoneColors.textMuted} size={24} /> },
     { key: "timers", label: t("roomTimersTitle"), icon: <RoomIcon name="timer" color={tab === "timers" ? phoneColors.text : phoneColors.textMuted} size={24} /> },
   ];
 
@@ -187,6 +205,10 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
       {!forbidden && musicSeen ? <View style={[styles.layer, tab !== "music" && styles.gone]}>
         <RoomMusicTab api={musicApi} starter={starter} t={t} language={language} visible={tab === "music" && !settingsOpen} playingId={playingId}
           section={musicSection} pages={musicPages} onSection={setMusicSection} onOpen={openMusicPage} onBack={closeMusicPage} />
+      </View> : null}
+      {!forbidden && tubeSeen ? <View style={[styles.layer, tab !== "tube" && styles.gone]}>
+        <RoomTubeTab api={tubeApi} roomApi={roomApi} roomName={roomName} t={t} language={language} visible={tab === "tube" && !settingsOpen}
+          pages={tubePages} onOpen={openTubePage} onBack={closeTubePage} onPlay={playVideo} />
       </View> : null}
       {settingsOpen ? <View style={[styles.layer, styles.settings]}><PhoneSettingsScreen api={api} settings={settings} t={t} /></View> : null}
     </View>
