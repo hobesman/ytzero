@@ -60,6 +60,8 @@ function useRoomMusic(roomName: string, homeRoom: string, onCommand: RoomCommand
   const open = (path: string) => navigate(roomPath(homeRoom, `music/${path}`));
   return {
     t, play, enqueue, failure, notice,
+    /** One song's Play next / Add to queue in the room, from its ⋮. */
+    queueSong: (track: MusicTrack, placement: "next" | "last") => enqueue([track], placement, track.title),
     playTracks: (tracks: MusicTrack[], from: number, title: string) => play({ title, videoIds: tracks.slice(from).map((track) => track.videoId) }),
     openAlbum: (album: MusicAlbum) => open(`album/${encodeURIComponent(album.browseId)}`),
     openArtist: (artist: MusicArtist) => open(`artist/${encodeURIComponent(artist.channelId)}`),
@@ -168,7 +170,7 @@ function HomeView({ music, roomName, queue, onReplay, playingKey }: { music: Roo
       </MusicShelf>
       {data.recent.length ? <section className="music-shelf">
         <SectionHeader title={t("musicRecent")} level={2} description={t("roomTapToPlay", { room: roomName })} />
-        <MusicTrackList menu={false} tracks={data.recent.slice(0, 12)} playingId={null}
+        <MusicTrackList menu={false} onQueue={music.queueSong} tracks={data.recent.slice(0, 12)} playingId={null}
           onPlay={(track) => music.play({ title: track.title, videoIds: [track.videoId] })} />
       </section> : null}
     </> : null}
@@ -189,7 +191,7 @@ function SearchView({ music, query, roomName }: { music: RoomMusic; query: strin
   return <>
     {found.tracks.length ? <section className="music-shelf">
       <SectionHeader title={t("musicSongs")} level={2} description={t("roomTapToPlay", { room: roomName })} />
-      <MusicTrackList menu={false} tracks={found.tracks} playingId={null} onPlay={(track) => music.play({ title: track.title, videoIds: [track.videoId] })} />
+      <MusicTrackList menu={false} onQueue={music.queueSong} tracks={found.tracks} playingId={null} onPlay={(track) => music.play({ title: track.title, videoIds: [track.videoId] })} />
     </section> : null}
     <MusicShelf title={t("musicArtists")} count={found.artists.length}>
       {found.artists.map((artist) => <MusicArtistCard key={artist.channelId} artist={artist} onOpen={music.openArtist} />)}
@@ -225,7 +227,7 @@ function DetailView({ music, kind, id, roomName }: { music: RoomMusic; kind: str
   if (!loaded) return null;
   const tap = (tracks: MusicTrack[], title: string) => <>
     <p className="room-music__hint">{t("roomTapToPlay", { room: roomName })}</p>
-    <MusicTrackList menu={false} tracks={tracks} playingId={null} numbered={loaded.kind === "album"}
+    <MusicTrackList menu={false} onQueue={music.queueSong} tracks={tracks} playingId={null} numbered={loaded.kind === "album"}
       albumArtist={loaded.kind === "album" ? loaded.page.artist : undefined} onPlay={(_track, index) => music.playTracks(tracks, index, title)} />
   </>;
   switch (loaded.kind) {
@@ -307,7 +309,7 @@ export function RoomMusicTab({ roomName, homeRoom, path, onCommand, playingKey, 
     {music.failure ? <Alert variant="danger" role="alert" className="room-tab__failure">{music.failure}</Alert> : null}
     {music.notice ? <Alert variant="success" className="room-tab__notice">{music.notice}</Alert> : null}
     {kind === "search" && query ? <SearchView music={music} query={query} roomName={roomName} />
-      : kind === "queue" ? <RoomMusicQueue roomName={roomName} playingId={null} current={current} onPlaySongs={music.playTracks} />
+      : kind === "queue" ? <RoomMusicQueue roomName={roomName} playingId={null} current={current} onPlaySongs={music.playTracks} onQueueSong={music.queueSong} />
       : kind && id && ["album", "artist", "genre", "playlist", "mine"].includes(kind) ? <DetailView music={music} kind={kind} id={decodeURIComponent(id)} roomName={roomName} />
       : <HomeView music={music} roomName={roomName} queue={queue} onReplay={replay} playingKey={playingKey} />}
   </div>;

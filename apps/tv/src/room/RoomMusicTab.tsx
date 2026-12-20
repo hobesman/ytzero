@@ -8,6 +8,7 @@ import { MusicAlbumScreen, MusicArtistScreen } from "../music/MusicPages";
 import { MusicUserPlaylistScreen, type MusicAppPage } from "../music/MusicPlaylistScreens";
 import { MusicRoomRemoteContext, type MusicStarter } from "../music/musicRemote";
 import { PhoneChip } from "../phone/PhoneChip";
+import { RoomTrackMenuProvider } from "./RoomTrackMenu";
 import { phoneColors, phoneMetrics } from "../phone/phoneTheme";
 import type { Language } from "../types";
 
@@ -46,7 +47,7 @@ export function RoomMusicTab({ api, starter, t, language, visible, playingId, se
     return <MusicPlaylistScreen {...props} />;
   };
 
-  return <MusicRoomRemoteContext.Provider value={true}>
+  return <MusicRoomRemoteContext.Provider value={true}><RoomTrackMenuProvider api={api} starter={starter} t={t}>
     <View style={styles.fill}>
       {!topPage ? <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.sectionBar} contentContainerStyle={styles.sections}>
         {sections.map((key) => <PhoneChip key={key} primary={key === section} label={labels[key]} onPress={() => onSection(key)} />)}
@@ -56,7 +57,7 @@ export function RoomMusicTab({ api, starter, t, language, visible, playingId, se
         {topPage ? <View key={`${pages.length}:${topPage.kind}:${topPage.id}`} style={[styles.layer, styles.page]}>{pageScreen(topPage)}</View> : null}
       </View>
     </View>
-  </MusicRoomRemoteContext.Provider>;
+  </RoomTrackMenuProvider></MusicRoomRemoteContext.Provider>;
 }
 
 const styles = StyleSheet.create({

@@ -32,7 +32,7 @@ export function MusicTrackMenuProvider({ api, session, t, onNotice, onAddToPlayl
       if (session.snapshot().queue) onNotice(notice);
       void session.enqueue(track, placement);
     };
-    const list: { key: string; icon: MusicIconName | ReactNode; label: string; run: () => void }[] = [
+    const list: MusicTrackSheetRow[] = [
       { key: "next", icon: "queueNext", label: t("musicPlayNext"), run: queue("next", t("musicQueuedNext")) },
       { key: "last", icon: "queueAdd", label: t("musicAddToQueue"), run: queue("last", t("musicQueuedLast")) },
     ];
@@ -48,24 +48,31 @@ export function MusicTrackMenuProvider({ api, session, t, onNotice, onAddToPlayl
   }, [download, onAddToPlaylist, onNotice, open, session, t]);
   return <MusicTrackMenuContext.Provider value={menu}>
     {children}
-    {open ? <Modal transparent visible animationType="fade" onRequestClose={close}>
-      <Pressable accessibilityRole="button" accessibilityLabel={t("close")} style={styles.scrim} onPress={close} />
-      <View style={styles.sheet}>
-        <View style={styles.header}>
-          <MusicArtwork api={api} url={open.track.thumbnail} size={44} />
-          <View style={styles.copy}>
-            <Text numberOfLines={1} style={styles.title}>{open.track.title}</Text>
-            <Text numberOfLines={1} style={styles.detail}>{open.track.artist}</Text>
-          </View>
-        </View>
-        {rows.map((row) => <Pressable key={row.key} accessibilityRole="button" accessibilityLabel={row.label}
-          onPress={() => { close(); row.run(); }} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-          {typeof row.icon === "string" ? <MusicIcon name={row.icon as MusicIconName} color={phoneColors.text} size={22} /> : row.icon}
-          <Text style={styles.label}>{row.label}</Text>
-        </Pressable>)}
-      </View>
-    </Modal> : null}
+    {open ? <MusicTrackSheet api={api} t={t} track={open.track} rows={rows} onClose={close} /> : null}
   </MusicTrackMenuContext.Provider>;
+}
+
+export type MusicTrackSheetRow = { key: string; icon: MusicIconName | ReactNode; label: string; run: () => void };
+
+/** A song's menu as a bottom sheet: the song, then its rows; a row closes it as it runs. */
+export function MusicTrackSheet({ api, t, track, rows, onClose }: { api: MusicApi; t: Translate; track: MusicTrack; rows: MusicTrackSheetRow[]; onClose: () => void }) {
+  return <Modal transparent visible animationType="fade" onRequestClose={onClose}>
+    <Pressable accessibilityRole="button" accessibilityLabel={t("close")} style={styles.scrim} onPress={onClose} />
+    <View style={styles.sheet}>
+      <View style={styles.header}>
+        <MusicArtwork api={api} url={track.thumbnail} size={44} />
+        <View style={styles.copy}>
+          <Text numberOfLines={1} style={styles.title}>{track.title}</Text>
+          <Text numberOfLines={1} style={styles.detail}>{track.artist}</Text>
+        </View>
+      </View>
+      {rows.map((row) => <Pressable key={row.key} accessibilityRole="button" accessibilityLabel={row.label}
+        onPress={() => { onClose(); row.run(); }} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+        {typeof row.icon === "string" ? <MusicIcon name={row.icon as MusicIconName} color={phoneColors.text} size={22} /> : row.icon}
+        <Text style={styles.label}>{row.label}</Text>
+      </Pressable>)}
+    </View>
+  </Modal>;
 }
 
 const styles = StyleSheet.create({
