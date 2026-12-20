@@ -177,3 +177,25 @@ export function pollDelay({ visible, idle, waiting }: { visible: boolean; idle: 
   if (waiting) return 1_000;
   return idle ? 15_000 : 2_500;
 }
+
+/** Which song to show lyrics for: a Hoban Music track by its video, or a song by name (Amazon Music through Home Assistant). */
+export type RoomLyricsSong =
+  | { kind: "track"; videoId: string; key: string }
+  | { kind: "song"; artist: string; title: string; duration: number | null; key: string }
+  /** A Hoban Tube video: its subtitles stand in for lyrics. */
+  | { kind: "video"; videoId: string; key: string }
+  /** A Hoban Books book: its read-aloud EPUB's sentences, when it has one. */
+  | { kind: "book"; bookId: string; key: string }
+  | null;
+
+export function roomLyricsSong(room: AlexaRoom | null): RoomLyricsSong {
+  const current = room?.current;
+  if (!current?.title || current.state === "finished") return null;
+  if (current.origin === "books") return current.book?.bookId ? { kind: "book", bookId: current.book.bookId, key: `book:${current.book.bookId}` } : null;
+  const videoId = current.origin === "home-assistant" ? null : room?.nowPlaying?.videoId;
+  if (current.origin === "video") return videoId ? { kind: "video", videoId, key: `video:${videoId}` } : null;
+  if (videoId) return { kind: "track", videoId, key: `track:${videoId}` };
+  if (!current.artist) return null;
+  const duration = current.durationMs ? Math.round(current.durationMs / 1000) : null;
+  return { kind: "song", artist: current.artist, title: current.title, duration, key: `song:${current.artist}|${current.title}` };
+}

@@ -5,11 +5,13 @@ import { Control } from "../music/MusicPlayerViews";
 import { MusicIcon } from "../music/MusicIcon";
 import { phoneColors, phoneType } from "../phone/phoneTheme";
 import {
-  bookSeekSeconds, clockDuration, liveBookPosition, livePosition, roomCanSeek, roomSource, roomVolume,
+  bookSeekSeconds, clockDuration, liveBookPosition, livePosition, roomCanSeek, roomLyricsSong, roomSource, roomVolume,
   type PendingControl, type RoomDisplay, type RoomSource,
 } from "../../../../shared/room/roomState";
 import type { AlexaRoom, RoomApi, RoomCurrent, SkillNames } from "./roomApi";
 import { RoomIcon } from "./RoomIcon";
+import type { RoomLyricsSources } from "./roomLyrics";
+import { RoomLyricsView } from "./RoomLyricsView";
 import { fillRoom } from "./roomMessages";
 import { useNow, type RoomCommand } from "./useRoomState";
 
@@ -115,12 +117,14 @@ function RoomVolume({ room, control, onVolume, t }: { room: AlexaRoom | null; co
 }
 
 /** The room's now playing with its controls: the phone's version of the web room page's panel. */
-export function RoomNowPlaying({ api, roomName, room, display, control, receivedAt, names, onCommand, t }: {
+export function RoomNowPlaying({ api, roomName, room, display, control, receivedAt, names, onCommand, lyricsSources, locale, t }: {
   api: RoomApi; roomName: string; room: AlexaRoom | null; display: RoomDisplay; control: PendingControl | null;
-  receivedAt: number; names: SkillNames; onCommand: RoomCommand; t: Translate;
+  receivedAt: number; names: SkillNames; onCommand: RoomCommand; lyricsSources: RoomLyricsSources; locale: string; t: Translate;
 }) {
   const window = useWindowDimensions();
   const [failure, setFailure] = useState<string | null>(null);
+  const [lyricsOpen, setLyricsOpen] = useState(false);
+  const song = roomLyricsSong(room);
   useEffect(() => {
     if (!failure) return;
     const timer = setTimeout(() => setFailure(null), 8000);
@@ -153,9 +157,19 @@ export function RoomNowPlaying({ api, roomName, room, display, control, received
   const busy = (action: PendingControl["action"]) => control?.action === action;
   const glyph = (action: PendingControl["action"], icon: React.ReactNode, color = phoneColors.text) => busy(action) ? <ActivityIndicator color={color} /> : icon;
   const art = Math.min(window.width - 96, window.height * 0.34, 320);
+  // A line of the lyrics is a place in the song or video, or in the whole book; the bar shows it in the chapter.
+  const seekLine = seek && current ? (seconds: number) => {
+    const chapterStart = book && current.book ? current.book.bookPositionMs - (current.book.chapterPositionMs ?? 0) : 0;
+    send("seek", seconds, Math.max(0, seconds * 1000 - chapterStart));
+  } : undefined;
+  const lyricsShown = lyricsOpen && song;
 
   return <View style={styles.panel} accessibilityLabel={t("roomNowPlaying")} accessibilityLiveRegion="polite">
-    <RoomArt api={api} url={item?.art} size={art} poster={source?.kind === "movies"} />
+    {lyricsShown ? <RoomLyricsView song={song} sources={lyricsSources} locale={locale} current={current} receivedAt={receivedAt}
+      height={Math.max(art, window.height * 0.42)} onSeek={seekLine} t={t} />
+      : <Pressable disabled={!song} accessibilityRole="button" accessibilityLabel={t("musicLyrics")} onPress={() => setLyricsOpen(true)}>
+        <RoomArt api={api} url={item?.art} size={art} poster={source?.kind === "movies"} />
+      </Pressable>}
     <View style={styles.badges}>
       {source ? <Badge label={sourceLabel(source, names, t)} accent={source.kind !== "home-assistant"} /> : null}
       {display.kind === "starting" || control?.action === "play" ? <Badge label={t("roomStarting")} /> : null}
@@ -182,6 +196,11 @@ export function RoomNowPlaying({ api, roomName, room, display, control, received
       </> : <Control label={t("roomNext")} onPress={() => send("next")}>{glyph("next", <MusicIcon name="next" color={phoneColors.text} size={28} />)}</Control>}
     </View>
     <RoomVolume room={room} control={control} onVolume={(volume) => send("volume", volume)} t={t} />
+    {song ? <Pressable accessibilityRole="button" accessibilityState={{ selected: lyricsOpen }} accessibilityLabel={t("musicLyrics")}
+      onPress={() => setLyricsOpen(!lyricsOpen)} style={styles.extra}>
+      <MusicIcon name="lyrics" color={lyricsOpen ? phoneColors.accent : phoneColors.textMuted} size={18} />
+      <Text style={[styles.extraLabel, lyricsOpen && styles.extraOn]}>{t("musicLyrics")}</Text>
+    </Pressable> : null}
     {failure ? <Text accessibilityRole="alert" style={styles.failure}>{failure}</Text> : null}
   </View>;
 }
@@ -212,5 +231,8 @@ const styles = StyleSheet.create({
   volume: { alignSelf: "stretch", flexDirection: "row", alignItems: "center", gap: 10, marginTop: 20 },
   volumeBar: { flex: 1, paddingVertical: 14 },
   volumeValue: { ...phoneType.title, color: phoneColors.text, width: 22, textAlign: "center" },
+  extra: { flexDirection: "row", alignItems: "center", gap: 6, padding: 10, marginTop: 8 },
+  extraLabel: { ...phoneType.caption, color: phoneColors.textMuted },
+  extraOn: { color: phoneColors.accent },
   failure: { ...phoneType.body, color: phoneColors.danger, textAlign: "center", marginTop: 12 },
 });

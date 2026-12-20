@@ -5,7 +5,7 @@ import type { Language } from "../types";
  * translations (ui/src/i18n/locales/room.ts), copied so the two screens say
  * the same thing; placeholders such as {room} are filled with `fillRoom`.
  */
-type Messages = Record<"roomNowPlaying" | "roomNothingPlaying" | "roomStarting" | "roomPaused" | "roomPause" | "roomResume" | "roomNext" | "roomPrevious" | "roomPreviousChapter" | "roomNextChapter" | "roomSkipBack" | "roomSkipForward" | "roomSeek" | "roomVolume" | "roomSourceMusic" | "roomSourceVideo" | "roomSourceBooks" | "roomSourceMovies" | "roomSourceEcho" | "roomCommandFailed" | "roomLastPlayed" | "roomTimersTitle" | "roomTimersElsewhere" | "roomTimerUnnamed" | "roomTimerPaused" | "roomTimerRinging" | "roomTimerEnded" | "roomTimerEndedAt" | "roomBookChapterOf" | "roomBookPosition" | "roomBookLeft" | "roomUpNext" | "roomUpNextIdle" | "roomUpNextNothing" | "roomUpNextStation" | "roomUpNextElsewhere" | "roomUpNextElsewhereUnnamed" | "roomRecentHere" | "roomRecentEmpty" | "roomQueueLoadFailed" | "roomSwitcher" | "roomPlayingShort" | "roomOffline" | "roomNotAllowed" | "roomSwitchToRoom" | "roomSwitchHint" | "roomPickRoom" | "roomNoRooms" | "roomNoRoomsHint" | "roomVolumeDown" | "roomVolumeUp" | "roomTimersNone" | "roomTimersNoneHint" | "roomTimersOff" | "roomTimerAlert" | "roomTimerAlertUnplaced" | "roomDismiss" | "roomTabMusic" | "roomPlayIn" | "roomTabTube" | "roomVideoLatest" | "roomVideoShuffle" | "roomChannelMore" | "roomChannelNoVideos" | "roomChannelLoadFailed" | "roomChannelVideosHint" | "roomChannelShuffleIn" | "roomPlaylistEmpty" | "roomPlaylistFailed" | "roomVideoSearchFailed" | "roomVideoNoResults" | "roomVideoSearchPlaceholder" | "roomVideosContinue" | "roomVideosEmpty" | "roomVideosRecent" | "roomVideosChannels" | "roomVideosHint" | "roomChannelResults" | "roomVideoResults" | "roomChannelVideos", string>;
+type Messages = Record<"roomNowPlaying" | "roomNothingPlaying" | "roomStarting" | "roomPaused" | "roomPause" | "roomResume" | "roomNext" | "roomPrevious" | "roomPreviousChapter" | "roomNextChapter" | "roomSkipBack" | "roomSkipForward" | "roomSeek" | "roomVolume" | "roomSourceMusic" | "roomSourceVideo" | "roomSourceBooks" | "roomSourceMovies" | "roomSourceEcho" | "roomCommandFailed" | "roomLastPlayed" | "roomTimersTitle" | "roomTimersElsewhere" | "roomTimerUnnamed" | "roomTimerPaused" | "roomTimerRinging" | "roomTimerEnded" | "roomTimerEndedAt" | "roomBookChapterOf" | "roomBookPosition" | "roomBookLeft" | "roomUpNext" | "roomUpNextIdle" | "roomUpNextNothing" | "roomUpNextStation" | "roomUpNextElsewhere" | "roomUpNextElsewhereUnnamed" | "roomRecentHere" | "roomRecentEmpty" | "roomQueueLoadFailed" | "roomSwitcher" | "roomPlayingShort" | "roomOffline" | "roomNotAllowed" | "roomSwitchToRoom" | "roomSwitchHint" | "roomPickRoom" | "roomNoRooms" | "roomNoRoomsHint" | "roomVolumeDown" | "roomVolumeUp" | "roomTimersNone" | "roomTimersNoneHint" | "roomTimersOff" | "roomTimerAlert" | "roomTimerAlertUnplaced" | "roomDismiss" | "roomTabMusic" | "roomPlayIn" | "roomTabTube" | "roomVideoLatest" | "roomVideoShuffle" | "roomChannelMore" | "roomChannelNoVideos" | "roomChannelLoadFailed" | "roomChannelVideosHint" | "roomChannelShuffleIn" | "roomPlaylistEmpty" | "roomPlaylistFailed" | "roomVideoSearchFailed" | "roomVideoNoResults" | "roomVideoSearchPlaceholder" | "roomVideosContinue" | "roomVideosEmpty" | "roomVideosRecent" | "roomVideosChannels" | "roomVideosHint" | "roomChannelResults" | "roomVideoResults" | "roomChannelVideos" | "roomBookTextNone" | "roomBookTextLoading" | "roomBookTextFailed" | "roomCaptionsNone" | "roomCaptionsFailed" | "roomCaptionsFrom", string>;
 
 export const roomMessages: Record<Language, Messages> = {
   "en": {
@@ -89,6 +89,12 @@ export const roomMessages: Record<Language, Messages> = {
     roomChannelResults: "Channels",
     roomVideoResults: "Results for “{query}”",
     roomChannelVideos: "Videos",
+    roomBookTextNone: "This book has no read-along text.",
+    roomBookTextLoading: "Getting the book's text ready. The first time can take half a minute.",
+    roomBookTextFailed: "Couldn't load the book's text.",
+    roomCaptionsNone: "This video has no subtitles.",
+    roomCaptionsFailed: "Couldn't load the subtitles",
+    roomCaptionsFrom: "Subtitles: {language}",
   },
   "pl": {
     roomNowPlaying: "Teraz gra",
@@ -171,6 +177,12 @@ export const roomMessages: Record<Language, Messages> = {
     roomChannelResults: "Kanały",
     roomVideoResults: "Wyniki dla „{query}”",
     roomChannelVideos: "Filmy",
+    roomBookTextNone: "Ta książka nie ma tekstu do czytania razem z nagraniem.",
+    roomBookTextLoading: "Przygotowuję tekst książki. Za pierwszym razem może to potrwać pół minuty.",
+    roomBookTextFailed: "Nie udało się wczytać tekstu książki.",
+    roomCaptionsNone: "Ten film nie ma napisów.",
+    roomCaptionsFailed: "Nie udało się wczytać napisów",
+    roomCaptionsFrom: "Napisy: {language}",
   },
   "de": {
     roomNowPlaying: "Läuft gerade",
@@ -253,6 +265,12 @@ export const roomMessages: Record<Language, Messages> = {
     roomChannelResults: "Kanäle",
     roomVideoResults: "Ergebnisse für „{query}“",
     roomChannelVideos: "Videos",
+    roomBookTextNone: "Zu diesem Buch gibt es keinen Mitlesetext.",
+    roomBookTextLoading: "Der Text des Buchs wird vorbereitet. Beim ersten Mal kann das eine halbe Minute dauern.",
+    roomBookTextFailed: "Der Text des Buchs konnte nicht geladen werden.",
+    roomCaptionsNone: "Dieses Video hat keine Untertitel.",
+    roomCaptionsFailed: "Die Untertitel konnten nicht geladen werden",
+    roomCaptionsFrom: "Untertitel: {language}",
   },
   "fr": {
     roomNowPlaying: "En cours de lecture",
@@ -335,6 +353,12 @@ export const roomMessages: Record<Language, Messages> = {
     roomChannelResults: "Chaînes",
     roomVideoResults: "Résultats pour « {query} »",
     roomChannelVideos: "Vidéos",
+    roomBookTextNone: "Ce livre n'a pas de texte à suivre pendant l'écoute.",
+    roomBookTextLoading: "Préparation du texte du livre. La première fois, cela peut prendre une demi-minute.",
+    roomBookTextFailed: "Impossible de charger le texte du livre.",
+    roomCaptionsNone: "Cette vidéo n'a pas de sous-titres.",
+    roomCaptionsFailed: "Impossible de charger les sous-titres",
+    roomCaptionsFrom: "Sous-titres : {language}",
   },
   "es": {
     roomNowPlaying: "Reproduciendo",
@@ -417,6 +441,12 @@ export const roomMessages: Record<Language, Messages> = {
     roomChannelResults: "Canales",
     roomVideoResults: "Resultados de «{query}»",
     roomChannelVideos: "Vídeos",
+    roomBookTextNone: "Este libro no tiene texto para leer mientras escuchas.",
+    roomBookTextLoading: "Preparando el texto del libro. La primera vez puede tardar medio minuto.",
+    roomBookTextFailed: "No se pudo cargar el texto del libro.",
+    roomCaptionsNone: "Este vídeo no tiene subtítulos.",
+    roomCaptionsFailed: "No se pudieron cargar los subtítulos",
+    roomCaptionsFrom: "Subtítulos: {language}",
   },
   "pt-BR": {
     roomNowPlaying: "Tocando agora",
@@ -499,6 +529,12 @@ export const roomMessages: Record<Language, Messages> = {
     roomChannelResults: "Canais",
     roomVideoResults: "Resultados para “{query}”",
     roomChannelVideos: "Vídeos",
+    roomBookTextNone: "Este livro não tem texto para acompanhar a leitura.",
+    roomBookTextLoading: "Preparando o texto do livro. Na primeira vez, pode levar meio minuto.",
+    roomBookTextFailed: "Não foi possível carregar o texto do livro.",
+    roomCaptionsNone: "Este vídeo não tem legendas.",
+    roomCaptionsFailed: "Não foi possível carregar as legendas",
+    roomCaptionsFrom: "Legendas: {language}",
   },
   "ru": {
     roomNowPlaying: "Сейчас играет",
@@ -581,6 +617,12 @@ export const roomMessages: Record<Language, Messages> = {
     roomChannelResults: "Каналы",
     roomVideoResults: "Результаты по запросу «{query}»",
     roomChannelVideos: "Видео",
+    roomBookTextNone: "У этой книги нет текста для чтения вместе с аудио.",
+    roomBookTextLoading: "Готовим текст книги. В первый раз это может занять полминуты.",
+    roomBookTextFailed: "Не удалось загрузить текст книги.",
+    roomCaptionsNone: "У этого видео нет субтитров.",
+    roomCaptionsFailed: "Не удалось загрузить субтитры",
+    roomCaptionsFrom: "Субтитры: {language}",
   },
   "ja": {
     roomNowPlaying: "再生中",
@@ -663,6 +705,12 @@ export const roomMessages: Record<Language, Messages> = {
     roomChannelResults: "チャンネル",
     roomVideoResults: "「{query}」の検索結果",
     roomChannelVideos: "動画",
+    roomBookTextNone: "この本には読み上げに合わせて表示するテキストがありません。",
+    roomBookTextLoading: "本のテキストを準備しています。初回は30秒ほどかかることがあります。",
+    roomBookTextFailed: "本のテキストを読み込めませんでした。",
+    roomCaptionsNone: "この動画には字幕がありません。",
+    roomCaptionsFailed: "字幕を読み込めませんでした",
+    roomCaptionsFrom: "字幕：{language}",
   },
   "hu": {
     roomNowPlaying: "Most szól",
@@ -745,6 +793,12 @@ export const roomMessages: Record<Language, Messages> = {
     roomChannelResults: "Csatornák",
     roomVideoResults: "Találatok erre: „{query}”",
     roomChannelVideos: "Videók",
+    roomBookTextNone: "Ehhez a könyvhöz nincs együttolvasható szöveg.",
+    roomBookTextLoading: "A könyv szövegének előkészítése. Első alkalommal fél percig is eltarthat.",
+    roomBookTextFailed: "Nem sikerült betölteni a könyv szövegét.",
+    roomCaptionsNone: "Ehhez a videóhoz nincs felirat.",
+    roomCaptionsFailed: "Nem sikerült betölteni a feliratot",
+    roomCaptionsFrom: "Felirat: {language}",
   },
 };
 

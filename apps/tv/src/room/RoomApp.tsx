@@ -18,6 +18,7 @@ import { findRoom, roomDisplay } from "../../../../shared/room/roomState";
 import { timerName, timerWhere } from "../../../../shared/room/timerDisplay";
 import { ROOM_REMOTE_HEADER, RoomApi, type RoomQueueRequest, type RoomTimer, type RoomVideoRequest } from "./roomApi";
 import { RoomIcon } from "./RoomIcon";
+import type { RoomLyricsSources } from "./roomLyrics";
 import { RoomMusicTab, type RoomMusicSection } from "./RoomMusicTab";
 import { roomMusicStarter } from "./roomMusicStarter";
 import type { RoomTubePage } from "./roomTube";
@@ -147,6 +148,14 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
     setTab("now");
     void commandRef.current(target, "play", () => roomApi.playVideo(target, request));
   }, [roomApi]);
+  // The lyrics view's lines: lyrics and subtitles are the same for every profile; a book's text is the Alexa profile's.
+  const lyricsSources = useMemo<RoomLyricsSources>(() => ({
+    trackLyrics: (videoId) => musicApi.lyrics(videoId),
+    songLyrics: (song) => musicApi.songLyrics(song),
+    subtitles: (videoId) => tubeApi.videoSubtitles(videoId),
+    subtitleText: (url) => tubeApi.subtitleText(url),
+    readAlong: (bookId) => roomApi.readAlong(bookId),
+  }), [musicApi, roomApi, tubeApi]);
   const [musicSeen, setMusicSeen] = useState(false);
   if (tab === "music" && !musicSeen) setMusicSeen(true);
   const [tubeSeen, setTubeSeen] = useState(false);
@@ -159,7 +168,8 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
     : tab === "timers" ? <RoomTimersScreen timers={timers} off={timersOff} roomName={roomName} t={t} language={language} />
     : <ScrollView contentContainerStyle={styles.scroll}>
       {snapshot && room ? <>
-        <RoomNowPlaying api={roomApi} roomName={roomName} room={room} display={display} control={control} receivedAt={snapshot.receivedAt} names={names} onCommand={command} t={t} />
+        <RoomNowPlaying api={roomApi} roomName={roomName} room={room} display={display} control={control} receivedAt={snapshot.receivedAt} names={names} onCommand={command}
+          lyricsSources={lyricsSources} locale={language} t={t} />
         <RoomQueue key={roomName} api={roomApi} roomName={roomName} current={room.current} t={t} onPlaySongs={playSongs} />
       </> : null}
     </ScrollView>;

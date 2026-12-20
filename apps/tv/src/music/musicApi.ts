@@ -218,6 +218,12 @@ export class MusicApi {
     return this.request(`/tracks/${encodeURIComponent(videoId)}/lyrics`, {}, 30000);
   }
 
+  /** A song's lyrics by its name, for a song the server has no track for (Amazon Music, through Home Assistant). */
+  songLyrics(song: { artist: string; title: string; duration: number | null }): Promise<MusicLyrics> {
+    const query = new URLSearchParams({ artist: song.artist, title: song.title, ...(song.duration ? { duration: String(song.duration) } : {}) });
+    return this.request(`/lyrics?${query}`, {}, 30000);
+  }
+
   audioUrl(videoId: string): string {
     return `${this.instanceUrl}/api/music/tracks/${encodeURIComponent(videoId)}/audio`;
   }

@@ -115,6 +115,20 @@ export class RoomApi {
     return this.request(`${room(name)}/video`, { method: "POST", body: JSON.stringify(request) }, 30_000);
   }
 
+  /**
+   * A book's sentences timed in the whole audiobook, from its read-aloud
+   * EPUB; null when it has none. The server reads the EPUB the first time,
+   * which can take half a minute.
+   */
+  async readAlong(bookId: string): Promise<{ time: number; text: string }[] | null> {
+    try {
+      return (await this.request<{ lines: { time: number; text: string }[] }>(`/alexa/books/items/${encodeURIComponent(bookId)}/readalong`, {}, 90_000)).lines;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null;
+      throw error;
+    }
+  }
+
   /** Every Alexa timer on the account, each with the room it belongs to. */
   timers(): Promise<RoomTimers> {
     return this.request("/alexa/timers");
