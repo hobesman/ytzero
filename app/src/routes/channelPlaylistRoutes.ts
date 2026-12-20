@@ -60,9 +60,9 @@ api.get("/channel-playlists/:id", async (c) => {
 api.get("/channel-playlists/:id/videos", async (c) => {
   const uid = currentUserId(c);
   const id = c.req.param("id");
-  const exists = await database.prepare("SELECT 1 FROM channel_playlists WHERE playlist_id = ?").get(id);
-  if (!exists) {
-    try { await syncPlaylist(id); } catch (e) {
+  // A channel's sync lists its playlists by name only: one never fetched is fetched now.
+  const fetched = await database.prepare("SELECT 1 FROM channel_playlists p WHERE p.playlist_id = ? AND (p.last_synced_at IS NOT NULL OR EXISTS (SELECT 1 FROM channel_playlist_videos m WHERE m.playlist_id = p.playlist_id))").get(id);
+  if (!fetched) { try { await syncPlaylist(id); } catch (e) {
       return c.json({ error: e instanceof Error ? e.message : String(e) }, 502);
     }
   }

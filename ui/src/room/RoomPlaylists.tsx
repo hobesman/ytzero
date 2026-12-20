@@ -16,7 +16,7 @@ export function RoomPlaylistShelf({ playlists, roomName, onOpen, onPlay }: {
   return <section className="music-shelf">
     <SectionHeader title={t("playlists")} level={2} />
     <List className="room-videos__list">
-      {playlists.map((playlist) => <ListRow key={playlist.playlistId} className="room-videos__row"
+      {playlists.map((playlist) => <ListRow key={playlist.playlistId} className="room-videos__row room-videos__row--playlist"
         media={<img className="room-videos__thumb" src={img(playlist.thumbnail)} alt="" loading="lazy" />}
         title={playlist.title} description={[playlist.channelTitle, playlist.videoCount].filter(Boolean).join(" · ")}
         actions={<>
