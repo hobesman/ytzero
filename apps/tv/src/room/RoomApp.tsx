@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { YtZeroApi } from "../api";
-import { TvChoiceSheet } from "../components/TvChoiceSheet";
 import { TvEmptyState } from "../components/TvEmptyState";
 import { loadRoom, saveRoom } from "../devicePreferences";
 import { deviceStore } from "../deviceStore";
 import type { Translate } from "../i18n";
 import { MusicIcon } from "../music/MusicIcon";
+import { PhoneChoiceSheet } from "../phone/PhoneChoiceSheet";
 import { PhoneAccountSheet, PhoneProfileAvatar, type PhoneModeSwitch, type PhoneProfiles } from "../phone/PhoneAccountSheet";
 import { PhoneSettingsScreen, type PhoneSettings } from "../phone/PhoneSettingsScreen";
 import { phoneColors, phoneMetrics, phoneType } from "../phone/phoneTheme";
@@ -163,8 +163,8 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
         </Pressable>;
       })}
     </View>
-    {picking ? <TvChoiceSheet<string> title={t("roomPickRoom")} t={t} value={roomName}
-      options={rooms.map((item) => ({ value: item.room, label: item.current?.state === "playing" || item.pending ? `${item.room} · ${t("roomPlayingShort")}` : item.room }))}
+    {picking ? <PhoneChoiceSheet<string> title={t("roomPickRoom")} t={t} value={roomName}
+      options={rooms.map((item) => ({ value: item.room, label: item.room, detail: item.current?.state === "playing" || item.pending ? t("roomPlayingShort") : undefined }))}
       onSelect={choose} onClose={() => setPicking(false)} /> : null}
     {account ? <PhoneAccountSheet api={api} profiles={profiles} t={t} onClose={() => setAccount(false)} modeSwitch={modeSwitch}
       onSettings={() => { setAccount(false); setSettingsOpen(true); }} /> : null}
