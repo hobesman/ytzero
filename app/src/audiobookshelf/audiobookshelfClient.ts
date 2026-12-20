@@ -7,6 +7,8 @@
  *
  * Checked against Audiobookshelf 2.38.0 (server/routers/ApiRouter.js).
  */
+import { descriptionText } from "./bookDescription";
+
 export interface AudiobookshelfConfig {
   /** Where this server reaches Audiobookshelf, such as http://127.0.0.1:8089. */
   url: string;
@@ -63,6 +65,8 @@ export interface Book {
   subtitle: string | null;
   author: string;
   narrator: string | null;
+  /** The publisher's blurb as plain text, when Audiobookshelf has one. */
+  description?: string | null;
   series: BookSeries[];
   duration: number;
   tracks: BookTrack[];
@@ -161,6 +165,7 @@ export function parseBook(item: Json): Book | null {
     subtitle: text(metadata.subtitle) || null,
     author: authorOf(metadata),
     narrator: text(metadata.narratorName) || (Array.isArray(metadata.narrators) ? metadata.narrators.join(", ") : "") || null,
+    description: descriptionText(metadata.description),
     series: seriesOf(metadata),
     duration,
     tracks,

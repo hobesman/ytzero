@@ -6,7 +6,9 @@ import { SidebarIcon } from "../components/SidebarIcon";
 import type { Translate } from "../i18n";
 import type { SavedProfile } from "../savedProfiles";
 import type { Profile } from "../types";
+import type { PhoneMode } from "../devicePreferences";
 import { MusicIcon } from "../music/MusicIcon";
+import { RoomIcon } from "../room/RoomIcon";
 import { PhoneChip } from "./PhoneChip";
 import { PhoneAppUpdateEntry } from "./PhoneAppUpdateSettings";
 import { PhoneListRow, PhoneSectionTitle } from "./PhoneList";
@@ -21,6 +23,9 @@ export type PhoneProfiles = {
 };
 
 const pinPattern = /^\d{6}$/;
+
+/** The avatar menu's mode rows: the modes this device may switch to, besides the one in use. */
+export type PhoneModeSwitch = { current: PhoneMode; available: readonly PhoneMode[]; onSelect: (mode: PhoneMode) => void };
 
 /** The profile's avatar: its picture, or its initial on its color. */
 export function PhoneProfileAvatar({ api, profile, size }: { api: YtZeroApi; profile: Profile; size: number }) {
@@ -38,8 +43,8 @@ export function PhoneProfileAvatar({ api, profile, size }: { api: YtZeroApi; pro
  */
 export function PhoneAccountSheet({ api, profiles: state, t, onHistory, onSettings, modeSwitch, onClose }: {
   api: YtZeroApi; profiles: PhoneProfiles; t: Translate; onHistory?: () => void; onSettings?: () => void;
-  /** The row that switches between music and video; shown where music mode is available. */
-  modeSwitch?: { music: boolean; onPress: () => void };
+  /** The rows that switch between video, music and room mode; shown where another mode is available. */
+  modeSwitch?: PhoneModeSwitch;
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -115,9 +120,11 @@ export function PhoneAccountSheet({ api, profiles: state, t, onHistory, onSettin
         {!active.is_child ? <PhoneListRow title={t("incognitoMode")} detail={t("incognitoModeHint")}
           trailing={<Switch value={incognito} onValueChange={state.onIncognitoChange}
             trackColor={{ true: phoneColors.accent, false: phoneColors.surfaceRaised }} thumbColor={phoneColors.text} />} /> : null}
-        {modeSwitch ? <PhoneListRow icon={modeSwitch.music ? <SidebarIcon name="home" color={phoneColors.text} size={22} /> : <MusicIcon name="note" color={phoneColors.text} size={22} />}
-          title={modeSwitch.music ? t("musicSwitchToVideo") : t("musicSwitchToMusic")} detail={modeSwitch.music ? undefined : t("musicSwitchHint")}
-          onPress={() => { onClose(); modeSwitch.onPress(); }} /> : null}
+        {modeSwitch?.available.filter((mode) => mode !== modeSwitch.current).map((mode) => <PhoneListRow key={mode}
+          icon={mode === "video" ? <SidebarIcon name="home" color={phoneColors.text} size={22} /> : mode === "music" ? <MusicIcon name="note" color={phoneColors.text} size={22} /> : <RoomIcon name="speaker" color={phoneColors.text} size={22} />}
+          title={mode === "video" ? t("musicSwitchToVideo") : mode === "music" ? t("musicSwitchToMusic") : t("roomSwitchToRoom")}
+          detail={mode === "music" ? t("musicSwitchHint") : mode === "room" ? t("roomSwitchHint") : undefined}
+          onPress={() => { onClose(); modeSwitch.onSelect(mode); }} />)}
         {onHistory ? <PhoneListRow icon={<SidebarIcon name="history" color={phoneColors.text} size={22} />} title={t("navHistory")} onPress={onHistory} /> : null}
         {onSettings ? <PhoneListRow icon={<SidebarIcon name="settings" color={phoneColors.text} size={22} />} title={t("navSettings")} onPress={onSettings} /> : null}
         <PhoneAppUpdateEntry t={t} />

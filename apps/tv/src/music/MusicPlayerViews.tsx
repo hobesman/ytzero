@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { TvChoiceSheet } from "../components/TvChoiceSheet";
+import { PhoneChoiceSheet } from "../phone/PhoneChoiceSheet";
 import type { Translate } from "../i18n";
 import { musicPlayer } from "../musicPlayer";
 import { phoneColors, phoneType } from "../phone/phoneTheme";
@@ -47,7 +47,8 @@ function useSleepTimerState() {
   return { timer, remaining: sleepTimerRemaining(timer, now) };
 }
 
-function Control({ label, onPress, children, size = 48, primary }: { label: string; onPress: () => void; children: React.ReactNode; size?: number; primary?: boolean }) {
+/** A round player button: the music player's, and room mode's. */
+export function Control({ label, onPress, children, size = 48, primary }: { label: string; onPress: () => void; children: React.ReactNode; size?: number; primary?: boolean }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={6} onPress={onPress}
     style={({ pressed }) => [{ width: size, height: size, borderRadius: size / 2 }, styles.control, primary && styles.primary, pressed && styles.pressed]}>
     {children}
@@ -169,7 +170,7 @@ export function MusicNowPlaying({ api, session, state, t, onClose, onAddToPlayli
           trailing={editing ? <QueueEditControls t={t} first={index === 0} last={index === next.length - 1}
             onUp={() => void session.moveUpcoming(at, at - 1)} onDown={() => void session.moveUpcoming(at, at + 1)} onRemove={() => void session.removeUpcoming(at)} /> : undefined} />;
       }} />
-    {sleepSheet ? <TvChoiceSheet<SleepTimerChoice> title={t("sleepTimer")} t={t} value={sleepTimerChoice(sleep.timer)}
+    {sleepSheet ? <PhoneChoiceSheet<SleepTimerChoice> title={t("sleepTimer")} t={t} value={sleepTimerChoice(sleep.timer)}
       options={SLEEP_TIMER_CHOICES.map((value) => ({ value, label: value === "off" ? t("sleepTimerOff") : value === "end" ? t("musicSleepEndOfSong") : t("sleepTimerMinutes").replace("{count}", value) }))}
       onSelect={(value) => { setSleepTimer(value); setSleepSheet(false); }} onClose={() => setSleepSheet(false)} /> : null}
   </View>;

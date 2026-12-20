@@ -6,7 +6,7 @@ import type { YtZeroApi } from "../api";
 import { SidebarIcon } from "../components/SidebarIcon";
 import type { Translate } from "../i18n";
 import { musicPlayer } from "../musicPlayer";
-import { PhoneAccountSheet, PhoneProfileAvatar, type PhoneProfiles } from "../phone/PhoneAccountSheet";
+import { PhoneAccountSheet, PhoneProfileAvatar, type PhoneModeSwitch, type PhoneProfiles } from "../phone/PhoneAccountSheet";
 import { PhoneSettingsScreen, type PhoneSettings } from "../phone/PhoneSettingsScreen";
 import { phoneColors, phoneMetrics, phoneType } from "../phone/phoneTheme";
 import type { Language } from "../types";
@@ -30,14 +30,15 @@ type Props = {
   api: YtZeroApi; musicApi: MusicApi; session: MusicSession; t: Translate; language: Language; profiles: PhoneProfiles;
   /** The device's settings, the same screen as video mode's. */
   settings: PhoneSettings;
-  onSwitchToVideo: () => void;
+  /** The avatar menu's rows for the other modes: video always, room where it is available. */
+  modeSwitch: PhoneModeSwitch;
 };
 
 /**
  * Music mode: its own tabs, player and account menu. It talks to the server
  * only through `/music/*`, so nothing here reaches video history or feeds.
  */
-export function MusicApp({ api, musicApi, session, t, language, profiles, settings, onSwitchToVideo }: Props) {
+export function MusicApp({ api, musicApi, session, t, language, profiles, settings, modeSwitch }: Props) {
   const state = useMusicSession(session);
   // Landscape: tabs down the side and the player always beside the browse list, never over it.
   const landscape = useLandscapeLayout();
@@ -129,7 +130,7 @@ export function MusicApp({ api, musicApi, session, t, language, profiles, settin
   </View>;
   const noticeBar = notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null;
   const accountSheet = account ? <PhoneAccountSheet api={api} profiles={profiles} t={t} onClose={() => setAccount(false)}
-    modeSwitch={{ music: true, onPress: onSwitchToVideo }}
+    modeSwitch={modeSwitch}
     onSettings={() => { setAccount(false); setSettingsOpen(true); }} /> : null;
   const addSheet = adding ? <MusicAddToPlaylistSheet api={musicApi} t={t} language={language} addition={adding} onNotice={setNotice} onClose={() => setAdding(null)} /> : null;
 

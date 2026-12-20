@@ -10,7 +10,7 @@ import type { MusicAlbum, MusicAlbumPage, MusicApi, MusicArtistPage, MusicTrack 
 import { MusicTrackDownloadMark } from "./MusicDownloadMark";
 import { MusicCollectionDownloadButton } from "./MusicDownloadViews";
 import { MusicIcon } from "./MusicIcon";
-import type { MusicSession } from "./musicSession";
+import { useMusicRoomRemote, type MusicStarter } from "./musicRemote";
 import { durationLabel, MusicArtwork, MusicTrackMenuButton, MusicTrackRow } from "./MusicTrackRow";
 import { useMusicTrackMenu } from "./musicTrackMenuContext";
 
@@ -20,7 +20,7 @@ export type MusicPage =
   | { kind: "genre"; id: string; title: string } | { kind: "playlist"; id: string };
 
 export type PageProps = {
-  api: MusicApi; session: MusicSession; t: Translate; playingId: string | null; id: string;
+  api: MusicApi; session: MusicStarter; t: Translate; playingId: string | null; id: string;
   onOpen: (page: MusicPage) => void; onBack: () => void;
 };
 
@@ -77,6 +77,7 @@ export function MusicAlbumScreen({ api, session, t, playingId, id, onOpen, onBac
   const load = useCallback(() => api.album(id), [api, id]);
   const { data: album, setData, failed, retry } = usePageData<MusicAlbumPage>(load);
   const [saving, setSaving] = useState(false);
+  const remote = useMusicRoomRemote();
   // Fetch the album's station while the page is read, so Play starts at once.
   const warmId = album?.tracks.length ? album.browseId : null;
   useEffect(() => { if (warmId) session.warm({ kind: "album", browseId: warmId }); }, [session, warmId]);
@@ -105,7 +106,7 @@ export function MusicAlbumScreen({ api, session, t, playingId, id, onOpen, onBac
     <View style={styles.actions}>
       <PhoneChip primary label={t("musicPlay")} disabled={!album.tracks.length} onPress={() => play()} />
       <PhoneChip label={t("musicShuffle")} disabled={album.tracks.length < 2} onPress={() => play({ shuffle: true })} />
-      <PhoneChip label={album.saved ? t("musicSaved") : t("musicSave")} disabled={saving} onPress={() => void toggleSaved()} />
+      {remote ? null : <PhoneChip label={album.saved ? t("musicSaved") : t("musicSave")} disabled={saving} onPress={() => void toggleSaved()} />}
       <MusicAddAllToPlaylistChip t={t} tracks={album.tracks} />
     </View>
     <MusicCollectionDownloadButton kind="album" page={album} t={t} />

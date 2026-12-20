@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { loadPhoneMode, loadRoom, PHONE_MODE_KEY, ROOM_KEY, savePhoneMode, saveRoom } from "./devicePreferences";
 import { LANDSCAPE_LAYOUT_KEY, loadLandscapeLayout, saveLandscapeLayout, loadMusicMode,loadOpenDetails, loadPhoneLayout, MUSIC_MODE_KEY, OPEN_DETAILS_KEY, saveMusicMode, PHONE_LAYOUT_KEY, saveOpenDetails, savePhoneLayout, shouldPlayVideo } from "./devicePreferences";
 
 describe("device thumbnail preference", () => {
@@ -61,6 +62,45 @@ describe("music mode", () => {
     await saveMusicMode(store, false);
     expect(await loadMusicMode(store)).toBe(false);
     expect([...values.keys()]).toEqual([MUSIC_MODE_KEY]);
+  });
+});
+
+describe("phone mode", () => {
+  const memoryStore = () => {
+    const values = new Map<string, string>();
+    return { values, store: { getItemAsync: async (key: string) => values.get(key) ?? null, setItemAsync: async (key: string, value: string) => { values.set(key, value); } } };
+  };
+
+  test("opens in video mode until a mode is chosen", async () => {
+    const { store } = memoryStore();
+    expect(await loadPhoneMode(store)).toBe("video");
+  });
+
+  test("reads an older build's music mode choice", async () => {
+    const { values, store } = memoryStore();
+    values.set(MUSIC_MODE_KEY, "true");
+    expect(await loadPhoneMode(store)).toBe("music");
+  });
+
+  test("remembers room mode, and keeps the older music flag in step", async () => {
+    const { values, store } = memoryStore();
+    await savePhoneMode(store, "music");
+    expect(await loadPhoneMode(store)).toBe("music");
+    expect(values.get(MUSIC_MODE_KEY)).toBe("true");
+    await savePhoneMode(store, "room");
+    expect(await loadPhoneMode(store)).toBe("room");
+    expect(values.get(MUSIC_MODE_KEY)).toBe("false");
+    values.set(PHONE_MODE_KEY, "nonsense");
+    expect(await loadPhoneMode(store)).toBe("video");
+  });
+
+  test("remembers the room, ignoring a blank one", async () => {
+    const { values, store } = memoryStore();
+    expect(await loadRoom(store)).toBeNull();
+    await saveRoom(store, "Kitchen");
+    expect(await loadRoom(store)).toBe("Kitchen");
+    values.set(ROOM_KEY, "  ");
+    expect(await loadRoom(store)).toBeNull();
   });
 });
 

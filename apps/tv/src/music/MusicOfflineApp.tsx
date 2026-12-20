@@ -73,5 +73,6 @@ export function MusicOfflineApp({ api, instanceUrl, t, language, incognito, onIn
     active: profile, profiles: [profile], canSwitch: false, childLockEnabled: false, incognito, onIncognitoChange,
     onSwitch: async () => { throw new Error("offline"); },
   };
-  return <MusicApp api={api} musicApi={musicApi} session={session} t={t} language={language} profiles={profiles} settings={musicSettings} onSwitchToVideo={onExit} />;
+  return <MusicApp api={api} musicApi={musicApi} session={session} t={t} language={language} profiles={profiles} settings={musicSettings}
+    modeSwitch={{ current: "music", available: ["music", "video"], onSelect: onExit }} />;
 }

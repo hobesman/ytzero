@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { phoneColors, phoneType } from "./phoneTheme";
 
-/** A tappable phone list row: icon, title, optional detail and trailing control. */
-export function PhoneListRow({ icon, title, detail, trailing, danger, onPress }: {
-  icon?: ReactNode; title: string; detail?: string; trailing?: ReactNode; danger?: boolean; onPress?: () => void;
+/** A tappable phone list row: icon, title, optional detail and trailing control. `selected` marks the current choice in a list of them. */
+export function PhoneListRow({ icon, title, detail, trailing, danger, selected, onPress }: {
+  icon?: ReactNode; title: string; detail?: string; trailing?: ReactNode; danger?: boolean; selected?: boolean; onPress?: () => void;
 }) {
   const content = <>
     {icon ? <View style={styles.icon}>{icon}</View> : null}
@@ -15,7 +15,7 @@ export function PhoneListRow({ icon, title, detail, trailing, danger, onPress }:
     {trailing}
   </>;
   if (!onPress) return <View style={styles.row}>{content}</View>;
-  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>{content}</Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityState={selected === undefined ? undefined : { selected }} onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>{content}</Pressable>;
 }
 
 export function PhoneSectionTitle({ title }: { title: string }) {

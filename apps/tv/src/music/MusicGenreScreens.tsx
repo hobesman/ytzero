@@ -7,6 +7,7 @@ import { phoneColors, phoneType } from "../phone/phoneTheme";
 import { MusicAddAllToPlaylistChip } from "./MusicAddAllToPlaylistChip";
 import { MusicListShelf, MusicShelf } from "./MusicAlbumCard";
 import type { MusicApi, MusicGenre, MusicGenrePage, MusicPlaylist, MusicPlaylistPage, MusicTrack } from "./musicApi";
+import { useMusicRoomRemote } from "./musicRemote";
 import { PageFrame, usePageData, type MusicPage, type PageProps } from "./MusicPages";
 import { MusicCollectionDownloadButton } from "./MusicDownloadViews";
 import { MusicArtwork, MusicTrackRow } from "./MusicTrackRow";
@@ -84,6 +85,7 @@ export function MusicPlaylistScreen({ api, session, t, playingId, id, onBack }: 
   const load = useCallback(() => api.playlist(id), [api, id]);
   const { data: playlist, setData, failed, retry } = usePageData<MusicPlaylistPage>(load);
   const [saving, setSaving] = useState(false);
+  const remote = useMusicRoomRemote();
   const warmId = playlist?.tracks.length ? playlist.playlistId : null;
   useEffect(() => { if (warmId) session.warm({ kind: "playlist", playlistId: warmId, inOrder: true }); }, [session, warmId]);
   const title = playlist?.title;
@@ -110,7 +112,7 @@ export function MusicPlaylistScreen({ api, session, t, playingId, id, onBack }: 
           onPress={() => void session.start({ kind: "playlist", playlistId: playlist.playlistId, inOrder: true }, { from: playlist.title })} />
         <PhoneChip label={t("musicShuffle")} disabled={playlist.tracks.length < 2}
           onPress={() => void session.start({ kind: "playlist", playlistId: playlist.playlistId }, { from: playlist.title })} />
-        <PhoneChip label={playlist.saved ? t("musicSaved") : t("musicSave")} disabled={saving} onPress={() => void toggleSaved()} />
+        {remote ? null : <PhoneChip label={playlist.saved ? t("musicSaved") : t("musicSave")} disabled={saving} onPress={() => void toggleSaved()} />}
         <MusicAddAllToPlaylistChip t={t} tracks={playlist.tracks} />
       </View>
       <MusicCollectionDownloadButton kind="playlist" page={playlist} t={t} />

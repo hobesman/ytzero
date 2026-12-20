@@ -8,3 +8,5 @@
 .room-books__more.ui-button { align-self: center; margin-top: 12px; }
 .room-books__chapter { min-height: 72px; }
 .room-books__chapter--current { background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 12px; }
+/* The publisher's blurb, as a Plex title's overview reads: its paragraphs kept. */
+.room-books__description { color: var(--text-2); font-size: 17px; line-height: 1.5; margin: 0; max-width: 70ch; white-space: pre-line; }

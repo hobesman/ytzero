@@ -5,7 +5,7 @@ import { audiobookshelfConfig, createAudiobookshelfClient, filterValue, parseBoo
 const EXPANDED = {
   id: "li_abc123", libraryId: "lib1", mediaType: "book",
   media: {
-    metadata: { title: "Dune", subtitle: null, authorName: "Frank Herbert", narratorName: "Scott Brick", series: [{ id: "ser_1", name: "Dune", sequence: "1" }] },
+    metadata: { title: "Dune", subtitle: null, description: "<p>Set on the desert planet Arrakis.</p>", authorName: "Frank Herbert", narratorName: "Scott Brick", series: [{ id: "ser_1", name: "Dune", sequence: "1" }] },
     duration: 75_600,
     chapters: [{ id: 1, start: 600, end: 75_600, title: "Book One" }, { id: 0, start: 0, end: 600, title: "Opening" }],
     audioFiles: [],
@@ -21,6 +21,7 @@ describe("parsing Audiobookshelf's books", () => {
     const book = parseBook(EXPANDED)!;
     expect(book.title).toBe("Dune");
     expect(book.author).toBe("Frank Herbert");
+    expect(book.description).toBe("Set on the desert planet Arrakis.");
     expect(book.series).toEqual([{ id: "ser_1", name: "Dune", sequence: "1" }]);
     expect(book.tracks.map((track) => [track.index, track.ino, track.startOffset])).toEqual([[0, "111", 0], [1, "222", 40_000]]);
     expect(book.chapters.map((chapter) => chapter.title)).toEqual(["Opening", "Book One"]);

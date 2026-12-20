@@ -9,7 +9,7 @@ import type { Translate } from "../i18n";
 import { resolveTvNavigation, type TvBrowseDestination, type TvNavigationItem } from "../navigation";
 import type { OpenVideo } from "../playbackQueue";
 import type { Language, Video } from "../types";
-import { PhoneAccountSheet, PhoneProfileAvatar, type PhoneProfiles } from "./PhoneAccountSheet";
+import { PhoneAccountSheet, PhoneProfileAvatar, type PhoneModeSwitch, type PhoneProfiles } from "./PhoneAccountSheet";
 import { PhoneBookmarksScreen } from "./PhoneBookmarksScreen";
 import { PhoneChannelScreen } from "./PhoneChannelScreen";
 import { PhoneDownloadsScreen } from "./PhoneDownloadsScreen";
@@ -47,12 +47,12 @@ type Props = {
   channelRequest: { id: string; request: number } | null;
   settings: PhoneSettings; onOpen: OpenVideo;
   onVideoLongPress: (video: Video, onChange: (updated: Video) => void) => void;
-  /** Shown where music mode is available. */
-  onSwitchToMusic?: () => void;
+  /** The avatar menu's rows for the other modes, where any is available. */
+  modeSwitch?: PhoneModeSwitch;
 };
 
 /** The phone layout: a top bar with the account menu, the current screen, and bottom tabs. */
-export function PhoneApp({ api, t, language, hidden, brandName, brandColor, profiles, navConfig, sort, shortsEnabled, videoUpdate, channelRequest, settings, onOpen, onVideoLongPress, onSwitchToMusic }: Props) {
+export function PhoneApp({ api, t, language, hidden, brandName, brandColor, profiles, navConfig, sort, shortsEnabled, videoUpdate, channelRequest, settings, onOpen, onVideoLongPress, modeSwitch }: Props) {
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>("home");
   const [visited, setVisited] = useState<Set<Tab>>(() => new Set(["home"]));
@@ -143,7 +143,7 @@ export function PhoneApp({ api, t, language, hidden, brandName, brandColor, prof
     {stack.map((screen, index) => <View key={`${index}:${screen.kind}`} style={[styles.layer, index !== stack.length - 1 && styles.gone]}>{pushedScreen(screen, index === stack.length - 1)}</View>)}
   </View>;
   const accountSheet = account ? <PhoneAccountSheet api={api} profiles={profiles} t={t} onClose={() => setAccount(false)}
-    modeSwitch={onSwitchToMusic ? { music: false, onPress: onSwitchToMusic } : undefined}
+    modeSwitch={modeSwitch}
     onHistory={() => { setAccount(false); push({ kind: "feed", destination: "/history", title: t("navHistory") }); }}
     onSettings={() => { setAccount(false); push({ kind: "settings" }); }} /> : null;
   const screenProps = { style: [styles.screen, hidden && styles.hidden], pointerEvents: hidden ? "none" as const : "auto" as const,

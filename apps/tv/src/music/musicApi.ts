@@ -84,7 +84,8 @@ type ArtworkSource = { uri: string; headers?: Record<string, string> };
 export class MusicApi {
   private readonly artwork = new Map<string, ArtworkSource>();
 
-  constructor(readonly instanceUrl: string, readonly accessToken?: string) {}
+  /** `headers` go on every request: room mode's room header runs its reads as the Alexa profile. */
+  constructor(readonly instanceUrl: string, readonly accessToken?: string, private readonly headers: Record<string, string> = {}) {}
 
   private async request<T>(path: string, init: RequestInit = {}, timeout = 20000, root = "/api/music"): Promise<T> {
     const controller = new AbortController();
@@ -95,6 +96,7 @@ export class MusicApi {
         signal: controller.signal,
         headers: {
           "Content-Type": "application/json",
+          ...this.headers,
           ...(this.accessToken ? { Authorization: `Bearer ${this.accessToken}` } : {}),
         },
       });
@@ -214,6 +216,12 @@ export class MusicApi {
 
   lyrics(videoId: string): Promise<MusicLyrics> {
     return this.request(`/tracks/${encodeURIComponent(videoId)}/lyrics`, {}, 30000);
+  }
+
+  /** A song's lyrics by its name, for a song the server has no track for (Amazon Music, through Home Assistant). */
+  songLyrics(song: { artist: string; title: string; duration: number | null }): Promise<MusicLyrics> {
+    const query = new URLSearchParams({ artist: song.artist, title: song.title, ...(song.duration ? { duration: String(song.duration) } : {}) });
+    return this.request(`/lyrics?${query}`, {}, 30000);
   }
 
   audioUrl(videoId: string): string {

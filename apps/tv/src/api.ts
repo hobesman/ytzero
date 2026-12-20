@@ -44,7 +44,8 @@ async function responseBody(response: Response): Promise<any> {
 export class YtZeroApi {
   private readonly imageSources = new Map<string, ImageSource>();
 
-  constructor(readonly instanceUrl: string, readonly accessToken?: string) {}
+  /** `headers` go on every API request: room mode's room header runs its reads as the Alexa profile. */
+  constructor(readonly instanceUrl: string, readonly accessToken?: string, private readonly headers: Record<string, string> = {}) {}
 
   private imageSource(uri: string): ImageSource {
     if (!uri) return EMPTY_IMAGE_SOURCE;
@@ -67,6 +68,7 @@ export class YtZeroApi {
       ...init,
       headers: {
         "Content-Type": "application/json",
+        ...this.headers,
         ...(authenticated && this.accessToken ? { Authorization: `Bearer ${this.accessToken}` } : {}),
         ...init.headers,
       },
