@@ -31,6 +31,13 @@ db.prepare("INSERT INTO user_followed_playlists(user_id,playlist_id,video_sort) 
 const followedPlaylists = await catalog.followedPlaylists(user);
 const followedPlaylist = await catalog.playlistVideos(user, "PLfollowed01");
 const otherPlaylist = await catalog.playlistVideos(user, "PLnotfollow1");
+// Listed by a channel's sync without its videos: fetched before it's read, once.
+db.prepare("INSERT INTO channel_playlists(playlist_id,channel_id,title) VALUES('PLnamedOnly1','UCfollowed','Named Only')").run();
+let fetches = 0;
+const fetchNamed = async (playlistId: string) => { fetches += 1; insertMember.run(playlistId, "oldVideo001", 0); };
+const namedOnly = await catalog.playlistVideos(user, "PLnamedOnly1", fetchNamed);
+await catalog.playlistVideos(user, "PLnamedOnly1", fetchNamed);
+const namedOnlyFetches = fetches;
 
 const followed = await catalog.followedChannels(user);
 const videos = await catalog.channelVideos(user, "UCfollowed");
@@ -45,5 +52,5 @@ const finished = db.prepare("SELECT watched FROM user_videos WHERE user_id=? AND
 const history = (db.prepare("SELECT COUNT(*) AS n FROM history WHERE user_id=? AND video_id=?").get(user, "oldVideo001") as { n: number }).n;
 const subscriptions = db.prepare("SELECT channel_id, followed FROM user_channels WHERE user_id=? ORDER BY channel_id").all(user);
 
-console.log(`RESULT ${JSON.stringify({ followed, videos, newest, missing, progress, finished, history, subscriptions, followedPlaylists, followedPlaylist, otherPlaylist })}`);
+console.log(`RESULT ${JSON.stringify({ followed, videos, newest, missing, progress, finished, history, subscriptions, followedPlaylists, followedPlaylist, otherPlaylist, namedOnly, namedOnlyFetches })}`);
 process.exit(0);
