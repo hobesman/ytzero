@@ -5,7 +5,7 @@ import { isIncognitoMode } from "../incognitoMode";
 import { musicApi, type MusicSeed, type MusicTrack } from "./musicApi";
 import { levelledVolume } from "./musicLevelling";
 import {
-  appendTracks, createQueue, current, endReason, moveTo, moveUpcoming, needsMore, playRecord, queueTrack, rateTrack, removeUpcoming, served,
+  appendTracks, createQueue, current, endReason, moveTo, moveUpcoming, needsMore, playRecord, queueTrack, queueTracks, rateTrack, removeUpcoming, served,
   shuffleTracks,
   type MusicQueue,
 } from "./musicQueue";
@@ -319,6 +319,13 @@ class WebMusicPlayer {
     const queue = this.state.queue;
     if (!queue) { void this.start({ kind: "track", videoId: track.videoId }); return; }
     this.set({ queue: queueTrack(queue, track, placement) });
+  }
+
+  /** "Play next" / "Add to queue" for an album's or playlist's songs. With nothing playing, they play. */
+  enqueueTracks(tracks: readonly MusicTrack[], placement: "next" | "last", from: string) {
+    const queue = this.state.queue;
+    if (!queue) { void this.playTracks([...tracks], { from }); return; }
+    this.set({ queue: queueTracks(queue, tracks, placement) });
   }
 
   /** Moves a song in Up next, by queue index. */

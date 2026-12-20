@@ -6,6 +6,7 @@ import { formatSongCount, useI18n } from "../i18n";
 import Popconfirm from "../components/Popconfirm";
 import { Button, EmptyState, IconButton } from "../components/ui";
 import { MusicAddAllToPlaylistButton, MusicPlaylistNameDialog } from "./MusicAddToPlaylist";
+import { MusicQueueAllButtons } from "./MusicQueueAllButtons";
 import { musicApi, type MusicTrack, type MusicUserPlaylistPage } from "./musicApi";
 import { MusicArtwork, MusicDetailHeader, MusicNote, MusicTrackList, durationLabel, useMusicData } from "./MusicParts";
 import { musicPlayer, useMusicPlayer } from "./musicPlayer";
@@ -54,6 +55,7 @@ export function MusicUserPlaylistView() {
       <Button variant="primary" leadingIcon={<Play />} disabled={empty} onClick={() => play()}>{t("musicPlay")}</Button>
       <Button leadingIcon={<Shuffle />} disabled={playlist.tracks.length < 2} onClick={() => play({ shuffle: true })}>{t("musicShuffle")}</Button>
       <Button leadingIcon={<Pencil />} onClick={() => setRenaming(true)}>{t("musicRenamePlaylist")}</Button>
+      {!empty ? <MusicQueueAllButtons tracks={playlist.tracks} from={playlist.title} /> : null}
       {!empty ? <MusicAddAllToPlaylistButton tracks={playlist.tracks} excludeId={playlist.id} /> : null}
       {!empty ? <Button aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? t("musicDoneEditing") : t("edit")}</Button> : null}
       <Popconfirm message={t("musicDeletePlaylistConfirm", { name: playlist.title })} confirmLabel={t("delete")} confirmVariant="danger" onConfirm={() => void deleteThis()}>

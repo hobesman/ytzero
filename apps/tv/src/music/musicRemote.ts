@@ -4,8 +4,9 @@ import type { MusicSession } from "./musicSession";
 /**
  * What the music browse screens need to start playback: music mode's session,
  * or room mode's stand-in, which starts it on a room's Echo instead.
+ * `enqueueTracks` where songs can be added to what plays.
  */
-export type MusicStarter = Pick<MusicSession, "warm" | "start" | "playTracks">;
+export type MusicStarter = Pick<MusicSession, "warm" | "start" | "playTracks"> & Partial<Pick<MusicSession, "enqueueTracks">>;
 
 /**
  * True while the music screens browse for a room (room mode). They then show

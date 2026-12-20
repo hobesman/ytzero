@@ -7,7 +7,8 @@ export type OpenMusicTrackMenu = (track: MusicTrack, extras?: MusicTrackMenuExtr
 /** Opens the "Add to playlist" sheet for songs; `excludeId` is the playlist they come from. */
 export type AddToMusicPlaylist = (tracks: MusicTrack[], excludeId?: string) => void;
 /** `label` names the ⋮ button that opens it. */
-export type MusicTrackMenu = { open: OpenMusicTrackMenu; label: string; addToPlaylist?: AddToMusicPlaylist };
+/** `notice`: a short message at the foot of the screen, such as "Playing next". */
+export type MusicTrackMenu = { open: OpenMusicTrackMenu; label: string; addToPlaylist?: AddToMusicPlaylist; notice?: (text: string) => void };
 
 export const MusicTrackMenuContext = createContext<MusicTrackMenu | null>(null);
 

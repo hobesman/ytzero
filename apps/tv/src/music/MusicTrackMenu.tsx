@@ -20,7 +20,7 @@ export function MusicTrackMenuProvider({ api, session, t, onNotice, onAddToPlayl
 }) {
   const [open, setOpen] = useState<{ track: MusicTrack; extras: MusicTrackMenuExtras } | null>(null);
   const show = useCallback<OpenMusicTrackMenu>((track, extras = {}) => setOpen({ track, extras }), []);
-  const menu = useMemo(() => ({ open: show, label: t("musicMoreOptions"), addToPlaylist: onAddToPlaylist }), [onAddToPlaylist, show, t]);
+  const menu = useMemo(() => ({ open: show, label: t("musicMoreOptions"), addToPlaylist: onAddToPlaylist, notice: onNotice }), [onAddToPlaylist, onNotice, show, t]);
   const close = () => setOpen(null);
   // Download or Remove download, on phones that keep music for offline listening.
   const download = useMusicTrackDownloadAction(open?.track ?? null, t);
