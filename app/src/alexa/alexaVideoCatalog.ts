@@ -128,8 +128,8 @@ export async function followedPlaylists(userId: number): Promise<{ playlistId: s
 /**
  * A playlist's videos in the order the app shows them to this profile (its
  * sort for a followed playlist, oldest first otherwise). A playlist with no
- * videos stored is fetched first: one from a search YT Zero hasn't seen, or one
- * a channel's sync listed by name without its videos.
+ * videos stored that was never fetched is fetched first: one from a search YT
+ * Zero hasn't seen, or one a channel's sync listed by name without its videos.
  */
 export async function playlistVideos(
   userId: number,
@@ -137,7 +137,8 @@ export async function playlistVideos(
   fetchPlaylist: (playlistId: string, userId: number) => Promise<unknown> = async (id, user) => (await import("../refresher")).syncPlaylist(id, user),
 ): Promise<AlexaVideoPlaylist | null> {
   const known = () => database.prepare("SELECT title FROM channel_playlists WHERE playlist_id = ?").get<{ title: string }>(playlistId);
-  const stored = () => database.prepare("SELECT 1 FROM channel_playlist_videos WHERE playlist_id = ? LIMIT 1").get(playlistId);
+  const stored = () => database.prepare(`SELECT 1 FROM channel_playlists p WHERE p.playlist_id = ?
+    AND (p.last_synced_at IS NOT NULL OR EXISTS (SELECT 1 FROM channel_playlist_videos m WHERE m.playlist_id = p.playlist_id))`).get(playlistId);
   let playlist = await known();
   if (!playlist || !await stored()) {
     await fetchPlaylist(playlistId, userId);

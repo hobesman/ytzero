@@ -55,6 +55,7 @@ describe("alexa video catalog", () => {
   test("fetches a playlist known only by name before reading its videos", () => {
     expect(result.namedOnly.videos.map((video: { videoId: string }) => video.videoId)).toEqual(["oldVideo001"]);
     expect(result.namedOnlyFetches).toBe(1);
+    expect(result.emptyFetches).toBe(0);
   });
 
   test("records progress and completion like the app's player, without touching subscriptions", () => {

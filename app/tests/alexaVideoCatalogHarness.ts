@@ -38,6 +38,10 @@ const fetchNamed = async (playlistId: string) => { fetches += 1; insertMember.ru
 const namedOnly = await catalog.playlistVideos(user, "PLnamedOnly1", fetchNamed);
 await catalog.playlistVideos(user, "PLnamedOnly1", fetchNamed);
 const namedOnlyFetches = fetches;
+// Fetched before and really empty: not fetched again.
+db.prepare("INSERT INTO channel_playlists(playlist_id,channel_id,title,last_synced_at) VALUES('PLemptyOne01','UCfollowed','Empty',datetime('now'))").run();
+await catalog.playlistVideos(user, "PLemptyOne01", fetchNamed);
+const emptyFetches = fetches - namedOnlyFetches;
 
 const followed = await catalog.followedChannels(user);
 const videos = await catalog.channelVideos(user, "UCfollowed");
@@ -52,5 +56,5 @@ const finished = db.prepare("SELECT watched FROM user_videos WHERE user_id=? AND
 const history = (db.prepare("SELECT COUNT(*) AS n FROM history WHERE user_id=? AND video_id=?").get(user, "oldVideo001") as { n: number }).n;
 const subscriptions = db.prepare("SELECT channel_id, followed FROM user_channels WHERE user_id=? ORDER BY channel_id").all(user);
 
-console.log(`RESULT ${JSON.stringify({ followed, videos, newest, missing, progress, finished, history, subscriptions, followedPlaylists, followedPlaylist, otherPlaylist, namedOnly, namedOnlyFetches })}`);
+console.log(`RESULT ${JSON.stringify({ followed, videos, newest, missing, progress, finished, history, subscriptions, followedPlaylists, followedPlaylist, otherPlaylist, namedOnly, namedOnlyFetches, emptyFetches })}`);
 process.exit(0);
