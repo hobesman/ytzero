@@ -156,6 +156,7 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
     subtitleText: (url) => tubeApi.subtitleText(url),
     readAlong: (bookId) => roomApi.readAlong(bookId),
   }), [musicApi, roomApi, tubeApi]);
+  const page = useRef<ScrollView>(null);
   const [musicSeen, setMusicSeen] = useState(false);
   if (tab === "music" && !musicSeen) setMusicSeen(true);
   const [tubeSeen, setTubeSeen] = useState(false);
@@ -166,10 +167,10 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
     : snapshot && !rooms.length ? <TvEmptyState compact title={t("roomNoRooms")} description={t("roomNoRoomsHint")} />
     : tab === "music" || tab === "tube" ? null
     : tab === "timers" ? <RoomTimersScreen timers={timers} off={timersOff} roomName={roomName} t={t} language={language} />
-    : <ScrollView contentContainerStyle={styles.scroll}>
+    : <ScrollView ref={page} contentContainerStyle={styles.scroll}>
       {snapshot && room ? <>
         <RoomNowPlaying api={roomApi} roomName={roomName} room={room} display={display} control={control} receivedAt={snapshot.receivedAt} names={names} onCommand={command}
-          lyricsSources={lyricsSources} locale={language} t={t} />
+          lyricsSources={lyricsSources} locale={language} onLyricsOpen={() => page.current?.scrollTo({ y: 0, animated: true })} t={t} />
         <RoomQueue key={roomName} api={roomApi} roomName={roomName} current={room.current} t={t} onPlaySongs={playSongs} />
       </> : null}
     </ScrollView>;

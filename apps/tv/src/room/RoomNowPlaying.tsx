@@ -117,13 +117,15 @@ function RoomVolume({ room, control, onVolume, t }: { room: AlexaRoom | null; co
 }
 
 /** The room's now playing with its controls: the phone's version of the web room page's panel. */
-export function RoomNowPlaying({ api, roomName, room, display, control, receivedAt, names, onCommand, lyricsSources, locale, t }: {
+export function RoomNowPlaying({ api, roomName, room, display, control, receivedAt, names, onCommand, lyricsSources, locale, onLyricsOpen, t }: {
   api: RoomApi; roomName: string; room: AlexaRoom | null; display: RoomDisplay; control: PendingControl | null;
-  receivedAt: number; names: SkillNames; onCommand: RoomCommand; lyricsSources: RoomLyricsSources; locale: string; t: Translate;
+  receivedAt: number; names: SkillNames; onCommand: RoomCommand; lyricsSources: RoomLyricsSources; locale: string; onLyricsOpen: () => void; t: Translate;
 }) {
   const window = useWindowDimensions();
   const [failure, setFailure] = useState<string | null>(null);
-  const [lyricsOpen, setLyricsOpen] = useState(false);
+  const [lyricsOpen, setLyricsState] = useState(false);
+  // The lyrics take the cover's place at the top of the page: scroll there, where they can be read whole.
+  const setLyricsOpen = (open: boolean) => { setLyricsState(open); if (open) onLyricsOpen(); };
   const song = roomLyricsSong(room);
   useEffect(() => {
     if (!failure) return;

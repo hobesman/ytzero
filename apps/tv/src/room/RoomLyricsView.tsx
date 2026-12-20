@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Translate } from "../i18n";
 import type { MusicLyrics } from "../music/musicApi";
 import { currentLyricIndex } from "../music/musicLyrics";
@@ -41,6 +41,8 @@ function useRoomLyrics(song: NonNullable<RoomLyricsSong>, sources: RoomLyricsSou
 /**
  * Synced lines that follow the Echo: the one being sung or read is bright and
  * kept in the middle. Where the room can jump, a tap on a line goes there.
+ * The lines slide inside a clipped box rather than scroll: a scroll view
+ * inside the page's scroll view moved the page as it followed the song.
  */
 function SyncedLines({ lines, current, receivedAt, book, height, onSeek }: {
   lines: NonNullable<MusicLyrics["synced"]>; current: RoomCurrent | null; receivedAt: number; book: boolean; height: number;
@@ -52,27 +54,31 @@ function SyncedLines({ lines, current, receivedAt, book, height, onSeek }: {
   const index = currentLyricIndex(lines, position / 1000);
   const from = book ? Math.max(0, (Math.floor(Math.max(0, index) / WINDOW_STEP) - 1) * WINDOW_STEP) : 0;
   const shown = book ? lines.slice(from, from + WINDOW_STEP * 4) : lines;
-  const scroller = useRef<ScrollView>(null);
   const offsets = useRef(new Map<number, { y: number; height: number }>());
-  const centre = (at: number, animated: boolean) => {
-    const line = offsets.current.get(at);
-    if (line) scroller.current?.scrollTo({ y: Math.max(0, line.y - height / 2 + line.height / 2), animated });
-  };
-  useEffect(() => centre(Math.max(0, index), true), [height, index]);
-  return <ScrollView ref={scroller} nestedScrollEnabled style={{ height }} contentContainerStyle={styles.lines} showsVerticalScrollIndicator={false}>
-    {shown.map((line, offset) => {
-      const at = from + offset;
-      return <Pressable key={`${at}:${line.time}`} disabled={!onSeek} accessibilityRole={onSeek ? "button" : "text"} accessibilityState={{ selected: at === index }}
-        onLayout={(event) => {
-          offsets.current.set(at, event.nativeEvent.layout);
-          // The first time the lines are drawn, open at the one being sung.
-          if (at === Math.max(0, index)) centre(at, false);
-        }}
-        onPress={() => onSeek?.(Math.floor(line.time))}>
-        <Text style={[styles.line, at < index && styles.past, at === index && styles.current]}>{line.text || "♪"}</Text>
-      </Pressable>;
-    })}
-  </ScrollView>;
+  const [content, setContent] = useState(0);
+  const [measured, setMeasured] = useState(0);
+  const slide = useRef(new Animated.Value(0)).current;
+  const placed = useRef(false);
+  useEffect(() => {
+    const line = offsets.current.get(Math.max(0, index));
+    if (!line || !content) return;
+    const top = Math.max(0, Math.min(line.y - height / 2 + line.height / 2, content - height));
+    // The first placement jumps; after that each new line slides in.
+    if (!placed.current) { slide.setValue(-top); placed.current = true; return; }
+    Animated.timing(slide, { toValue: -top, duration: 350, useNativeDriver: true }).start();
+  }, [content, height, index, measured, slide]);
+  return <View style={[styles.clip, { height }]}>
+    <Animated.View style={[styles.lines, { transform: [{ translateY: slide }] }]} onLayout={(event) => setContent(event.nativeEvent.layout.height)}>
+      {shown.map((line, offset) => {
+        const at = from + offset;
+        return <Pressable key={`${at}:${line.time}`} disabled={!onSeek} accessibilityRole={onSeek ? "button" : "text"} accessibilityState={{ selected: at === index }}
+          onLayout={(event) => { offsets.current.set(at, event.nativeEvent.layout); setMeasured((count) => count + 1); }}
+          onPress={() => onSeek?.(Math.floor(line.time))}>
+          <Text style={[styles.line, at < index && styles.past, at === index && styles.current]}>{line.text || "♪"}</Text>
+        </Pressable>;
+      })}
+    </Animated.View>
+  </View>;
 }
 
 /**
@@ -102,7 +108,7 @@ export function RoomLyricsView({ song, sources, locale, current, receivedAt, hei
   const source = captions ? fillRoom(t("roomCaptionsFrom"), { language: captions })
     : lyrics.source ? (lyrics.source === "LRCLIB" ? t("musicLyricsFrom").replace("{source}", "LRCLIB") : lyrics.source) : null;
   return <View style={styles.box} accessibilityLabel={t("musicLyrics")}>
-    {lyrics.synced ? <SyncedLines lines={lyrics.synced} current={current} receivedAt={receivedAt} book={book} height={height} onSeek={onSeek} />
+    {lyrics.synced ? <SyncedLines key={song.key} lines={lyrics.synced} current={current} receivedAt={receivedAt} book={book} height={height} onSeek={onSeek} />
       : <ScrollView nestedScrollEnabled style={{ height }} contentContainerStyle={styles.lines}><Text style={styles.plain}>{lyrics.plain}</Text></ScrollView>}
     {source ? <Text style={styles.source}>{source}</Text> : null}
   </View>;
@@ -110,6 +116,7 @@ export function RoomLyricsView({ song, sources, locale, current, receivedAt, hei
 
 const styles = StyleSheet.create({
   box: { alignSelf: "stretch", borderRadius: 12, backgroundColor: phoneColors.surface, overflow: "hidden" },
+  clip: { overflow: "hidden" },
   lines: { paddingHorizontal: 16, paddingVertical: 12, gap: 6 },
   line: { ...phoneType.title, fontSize: 19, lineHeight: 26, color: phoneColors.textMuted, opacity: 0.6 },
   past: { opacity: 0.8 },
