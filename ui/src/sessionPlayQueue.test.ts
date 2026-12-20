@@ -18,6 +18,22 @@ describe("session play queue", () => {
     expect(queue.sessionPlayQueueContext()).toEqual({ version: 1, kind: "session", ids: ["first000001", "second00002"] });
     expect(queue.sessionPlayQueueItems().map((item) => item.title)).toEqual(["First", "Second"]);
   });
+  test("play next goes after the open video, or first", () => {
+    const add = (video_id: string) => queue.addToSessionPlayQueue({ video_id, title: "", thumbnail: "", channel_title: "" });
+    const next = (video_id: string) => queue.playNextInSessionPlayQueue({ video_id, title: "", thumbnail: "", channel_title: "" });
+    const ids = () => queue.sessionPlayQueueItems().map((item) => item.video_id);
+    add("aaaaaaaaaaa"); add("bbbbbbbbbbb");
+    expect(next("ccccccccccc")).toBe(true);
+    expect(ids()).toEqual(["ccccccccccc", "aaaaaaaaaaa", "bbbbbbbbbbb"]);
+    queue.setSessionPlayQueuePlaying("aaaaaaaaaaa");
+    // Already queued: it moves, right after the open one.
+    expect(next("bbbbbbbbbbb")).toBe(true);
+    expect(ids()).toEqual(["ccccccccccc", "aaaaaaaaaaa", "bbbbbbbbbbb"]);
+    expect(next("ccccccccccc")).toBe(true);
+    expect(ids()).toEqual(["aaaaaaaaaaa", "ccccccccccc", "bbbbbbbbbbb"]);
+    expect(next("aaaaaaaaaaa")).toBe(false);
+    queue.setSessionPlayQueuePlaying(null);
+  });
   test("removes and clears items", () => {
     queue.addToSessionPlayQueue({ video_id: "first000001", title: "First", thumbnail: "", channel_title: "" });
     queue.removeFromSessionPlayQueue("first000001");

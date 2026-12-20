@@ -25,6 +25,8 @@ export type RoomVideoRequest = { kind: "video"; videoId: string; title?: string;
 
 /** What the room plays: songs in order, or a station from a seed. */
 export type RoomQueueRequest = { title: string } & ({ videoIds: string[] } | { seed: MusicSeed });
+/** Songs for "Play next" ("next") or "Add to queue" ("last"). */
+export type RoomQueueSongs = { title: string; videoIds: string[]; placement: "next" | "last" };
 
 export const ROOM_REMOTE_HEADER = "X-YTZero-Room";
 
@@ -110,6 +112,14 @@ export class RoomApi {
   /** Saves the room's queue (songs, or a station seed such as an album) and starts it on the room's Echo. */
   playQueue(name: string, queue: RoomQueueRequest): Promise<{ error?: string }> {
     return this.request(`${room(name)}/queue`, { method: "PUT", body: JSON.stringify({ ...queue, play: true }) }, 30_000);
+  }
+
+  /**
+   * "Play next" / "Add to queue" into what the room's Echo plays. `inserted`
+   * when they went in; with no music playing there, they start as its queue.
+   */
+  queueSongs(name: string, songs: RoomQueueSongs): Promise<{ inserted?: true; error?: string }> {
+    return this.request(`${room(name)}/queue/songs`, { method: "POST", body: JSON.stringify(songs) }, 30_000);
   }
 
   /** Asks the room's Echo to play a video, a channel or a playlist. */

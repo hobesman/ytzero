@@ -799,6 +799,8 @@ export const en = {
     sessionQueueAdd: "Add to play queue",
     sessionQueueRemove: "Remove from play queue",
     sessionQueueAdded: "Added to play queue",
+    sessionQueuePlayNext: "Play next",
+    sessionQueuePlayingNext: "Playing next",
     sessionQueueRemoved: "Removed from play queue",
     sessionQueueEmpty: "Your play queue is empty",
     sessionQueueClear: "Clear queue",

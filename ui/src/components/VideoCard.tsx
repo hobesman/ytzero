@@ -29,7 +29,7 @@ import Tooltip from "./Tooltip";
 import { VideoThumbnail, watchProgress } from "./VideoThumbnail";
 import { BUCKET_ICONS, VideoScheduleActions } from "./VideoScheduleActions";
 import { VideoCardPlaylistAction } from "./VideoCardPlaylistAction";
-import { SessionPlayQueueAction } from "./SessionPlayQueueAction";
+import { SessionPlayNextAction, SessionPlayQueueAction } from "./SessionPlayQueueAction";
 import { Badge } from "./ui";
 import { useDeArrowBranding } from "../dearrow";
 import { readAppliedVideoCardActionsMode, type VideoCardActionsMode } from "../videoCardActions";
@@ -571,6 +571,8 @@ export function VideoCard({
     switch (id) {
       case "sessionQueue":
         return <SessionPlayQueueAction key={id} video={video} />;
+      case "playNext":
+        return <SessionPlayNextAction key={id} video={video} />;
       case "playlist":
         return <VideoCardPlaylistAction
           key={id}

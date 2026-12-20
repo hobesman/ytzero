@@ -4,7 +4,7 @@
  * Keep this module dependency-free: both independently built applications import
  * it, and deployment packaging copies it alongside their source trees.
  */
-export const VIDEO_CARD_ACTION_IDS = ["schedule", "sessionQueue", "playlist", "download", "archive", "watched", "restore", "remove", "otherPlaybackMode"] as const;
+export const VIDEO_CARD_ACTION_IDS = ["schedule", "sessionQueue", "playNext", "playlist", "download", "archive", "watched", "restore", "remove", "otherPlaybackMode"] as const;
 export type VideoCardActionId = (typeof VIDEO_CARD_ACTION_IDS)[number];
 export type VideoCardActionConfig = { version: 1; actions: Array<{ id: VideoCardActionId; hidden: boolean }> };
 
@@ -34,6 +34,8 @@ export function parseVideoCardActionConfig(value: unknown): VideoCardActionConfi
   for (const action of DEFAULT_VIDEO_CARD_ACTION_CONFIG.actions) if (!seen.has(action.id)) {
     const missing = { ...action };
     if (missing.id === "sessionQueue") actions.splice(Math.max(1, actions.findIndex((entry) => entry.id === "schedule") + 1), 0, missing);
+    // "Play next" joins beside the queue action it goes with.
+    else if (missing.id === "playNext") actions.splice(actions.findIndex((entry) => entry.id === "sessionQueue") + 1 || actions.length, 0, missing);
     else actions.push(missing);
   }
   return { version: 1, actions: [actions.find((action) => action.id === "schedule")!, ...actions.filter((action) => action.id !== "schedule")] };

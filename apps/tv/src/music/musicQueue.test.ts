@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { MusicTrack } from "./musicApi";
 import {
-  appendTracks, applyTrackChange, createQueue, endReason, moveUpcoming, needsMore, playingFrom, queueTrack, removeTrack, served, shuffleTracks, takenElsewhere, upNext,
+  appendTracks, applyTrackChange, createQueue, endReason, moveUpcoming, needsMore, playingFrom, queueTrack, queueTracks, removeTrack, served, shuffleTracks, takenElsewhere, upNext,
   type MusicQueue,
 } from "./musicQueue";
 
@@ -100,6 +100,17 @@ describe("music queue", () => {
       expect(ids(queue)).toEqual(["a", "x", "s1", "s2"]);
       expect(change).toEqual({ kind: "insert", index: 1, track: track("x") });
       expect(queue.queued).toEqual(["x"]);
+    });
+
+    test("an album or playlist keeps its order, next or after songs added by hand", () => {
+      const next = queueTracks(playing("a", "s1"), [track("x"), track("y")], "next");
+      expect(ids(next.queue)).toEqual(["a", "x", "y", "s1"]);
+      // The player gets the same inserts, in order.
+      expect(next.changes).toEqual([{ kind: "insert", index: 1, track: track("y") }, { kind: "insert", index: 1, track: track("x") }]);
+      const added = queueTracks(queueTrack(playing("a", "s1"), track("h"), "last").queue, [track("x"), track("y")], "last");
+      expect(ids(added.queue)).toEqual(["a", "h", "x", "y", "s1"]);
+      // The playing song stays where it is.
+      expect(queueTracks(playing("a", "s1"), [track("a")], "next").changes).toEqual([]);
     });
 
     test("adds songs to the queue in the order added, ahead of the station", () => {

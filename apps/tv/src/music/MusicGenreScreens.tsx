@@ -5,6 +5,7 @@ import { PhoneChip } from "../phone/PhoneChip";
 import { PhoneSectionTitle } from "../phone/PhoneList";
 import { phoneColors, phoneType } from "../phone/phoneTheme";
 import { MusicAddAllToPlaylistChip } from "./MusicAddAllToPlaylistChip";
+import { MusicQueueAllChips } from "./MusicQueueAllChips";
 import { MusicListShelf, MusicShelf } from "./MusicAlbumCard";
 import type { MusicApi, MusicGenre, MusicGenrePage, MusicPlaylist, MusicPlaylistPage, MusicTrack } from "./musicApi";
 import { useMusicRoomRemote } from "./musicRemote";
@@ -113,6 +114,7 @@ export function MusicPlaylistScreen({ api, session, t, playingId, id, onBack }: 
         <PhoneChip label={t("musicShuffle")} disabled={playlist.tracks.length < 2}
           onPress={() => void session.start({ kind: "playlist", playlistId: playlist.playlistId }, { from: playlist.title })} />
         {remote ? null : <PhoneChip label={playlist.saved ? t("musicSaved") : t("musicSave")} disabled={saving} onPress={() => void toggleSaved()} />}
+        <MusicQueueAllChips t={t} session={session} tracks={playlist.tracks} from={playlist.title} />
         <MusicAddAllToPlaylistChip t={t} tracks={playlist.tracks} />
       </View>
       <MusicCollectionDownloadButton kind="playlist" page={playlist} t={t} />

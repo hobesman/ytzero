@@ -3,7 +3,7 @@ import { History, ListMusic, Radio } from "lucide-react";
 import { useI18n } from "../i18n";
 import { EmptyState, MenuLoading, SectionHeader } from "../components/ui";
 import type { MusicTrack } from "../music/musicApi";
-import { MusicNote, MusicTrackList, useMusicData } from "../music/MusicParts";
+import { MusicNote, MusicTrackList, useMusicData, type MusicQueueSong } from "../music/MusicParts";
 import { roomApi, type AlexaSkill, type RoomCurrent, type RoomHistoryItem } from "./roomApi";
 import { roomSource } from "./roomState";
 
@@ -39,8 +39,10 @@ function asTrack(song: { videoId: string; title: string; artist: string; art: st
  * What this room's Echo played lately: its own list, not the profile's whole
  * history, which mixes in every device. Tapping an item plays it here again.
  */
-export function RoomRecentlyPlayed({ roomName, skill, playingId, songKey, onPlay, children }: {
+export function RoomRecentlyPlayed({ roomName, skill, playingId, songKey, onPlay, onQueue, children }: {
   roomName: string; skill: AlexaSkill; playingId: string | null;
+  /** A song's Play next / Add to queue in the room. */
+  onQueue?: MusicQueueSong;
   /** The room's song, to reload the list a while after it changes. */
   songKey?: string;
   onPlay?: (item: RoomHistoryItem, index: number, items: RoomHistoryItem[]) => void;
@@ -56,18 +58,20 @@ export function RoomRecentlyPlayed({ roomName, skill, playingId, songKey, onPlay
       : !recent.data ? <MenuLoading label={t("loading")} />
       : !recent.data.length ? <EmptyState compact icon={<History />} title={t("roomRecentEmpty", { room: roomName })} />
       : children ? children(recent.data)
-      : <MusicTrackList menu={false} tracks={recent.data.map((item) => asTrack({ ...item, videoId: item.itemId, durationMs: null }))} playingId={playingId}
+      : <MusicTrackList menu={false} onQueue={onQueue} tracks={recent.data.map((item) => asTrack({ ...item, videoId: item.itemId, durationMs: null }))} playingId={playingId}
         onPlay={(_track, index) => onPlay?.(recent.data![index]!, index, recent.data!)} />}
   </section>;
 }
 
 /** The music tab's queue: what plays next in the room, and what played there lately. */
-export function RoomMusicQueue({ roomName, playingId, current, onPlaySongs }: {
+export function RoomMusicQueue({ roomName, playingId, current, onPlaySongs, onQueueSong }: {
   roomName: string; playingId: string | null;
   /** What the room's screen shows: when another app, such as Amazon Music, plays there, its queue isn't ours to show. */
   current?: RoomCurrent | null;
   /** Plays these songs in the room, from the first. */
   onPlaySongs: (tracks: MusicTrack[], from: number, title: string) => void;
+  /** A played song's Play next / Add to queue, to hear it again. */
+  onQueueSong?: MusicQueueSong;
 }) {
   const { t } = useI18n();
   const upcoming = useMusicData(useCallback(() => roomApi.upcoming(roomName), [roomName]));
@@ -92,7 +96,7 @@ export function RoomMusicQueue({ roomName, playingId, current, onPlaySongs }: {
       {ours && upcoming.data?.station
         ? <p className="room-music__hint room-queue__station"><Radio aria-hidden="true" />{t("roomUpNextStation")}</p> : null}
     </section>
-    <RoomRecentlyPlayed roomName={roomName} skill="music" playingId={playingId} songKey={songKey}
+    <RoomRecentlyPlayed roomName={roomName} skill="music" playingId={playingId} songKey={songKey} onQueue={onQueueSong}
       onPlay={(_item, index, items) => onPlaySongs(items.map((item) => asTrack({ ...item, videoId: item.itemId, durationMs: null })), index, t("roomRecentHere", { room: roomName }))} />
   </>;
 }

@@ -1,8 +1,9 @@
+import { SESSION_QUEUE_LIMIT } from "./playbackQueue";
 import type { Video } from "./types";
 
 // The TV Metro bundle is isolated to apps/tv, so this dependency-free contract
 // stays local. videoCardActions.test.ts verifies parity with the canonical copy.
-export const TV_VIDEO_CARD_ACTION_IDS = ["schedule", "sessionQueue", "playlist", "download", "archive", "watched", "restore", "remove", "otherPlaybackMode"] as const;
+export const TV_VIDEO_CARD_ACTION_IDS = ["schedule", "sessionQueue", "playNext", "playlist", "download", "archive", "watched", "restore", "remove", "otherPlaybackMode"] as const;
 type VideoCardActionId = (typeof TV_VIDEO_CARD_ACTION_IDS)[number];
 export type VideoCardActionConfig = { version: 1; actions: Array<{ id: VideoCardActionId; hidden: boolean }> };
 
@@ -32,12 +33,14 @@ function parseVideoCardActionConfig(value: unknown): VideoCardActionConfig | nul
   for (const action of DEFAULT_TV_VIDEO_CARD_ACTION_CONFIG.actions) if (!seen.has(action.id)) {
     const missing = { ...action };
     if (missing.id === "sessionQueue") actions.splice(Math.max(1, actions.findIndex((entry) => entry.id === "schedule") + 1), 0, missing);
+    // "Play next" joins beside the queue action it goes with.
+    else if (missing.id === "playNext") actions.splice(actions.findIndex((entry) => entry.id === "sessionQueue") + 1 || actions.length, 0, missing);
     else actions.push(missing);
   }
   return { version: 1, actions: [actions.find((action) => action.id === "schedule")!, ...actions.filter((action) => action.id !== "schedule")] };
 }
 
-export type TvVideoCardActionId = Extract<VideoCardActionId, "schedule" | "sessionQueue" | "playlist" | "download" | "archive" | "watched" | "restore" | "remove">;
+export type TvVideoCardActionId = Extract<VideoCardActionId, "schedule" | "sessionQueue" | "playNext" | "playlist" | "download" | "archive" | "watched" | "restore" | "remove">;
 
 export function tvVideoCardActionConfig(value: unknown): VideoCardActionConfig {
   return parseVideoCardActionConfig(value) ?? DEFAULT_TV_VIDEO_CARD_ACTION_CONFIG;
@@ -47,12 +50,15 @@ export function canQueueTvVideo(video: Video): boolean {
   return video.download_status === "done" || (video.is_private !== 1 && video.is_unavailable !== 1 && video.live_status !== "live" && video.live_status !== "upcoming");
 }
 
-export function visibleTvVideoCardActions(config: VideoCardActionConfig, video: Video, showRemove = false, queued = false): TvVideoCardActionId[] {
+/** `queueLength`: the play queue's videos; "Play next" shows once it has some, as before that it would only repeat "Add to queue". */
+export function visibleTvVideoCardActions(config: VideoCardActionConfig, video: Video, showRemove = false, queued = false, queueLength = 0): TvVideoCardActionId[] {
   return config.actions.flatMap(({ id, hidden }) => {
     if (hidden) return [];
     switch (id) {
       case "sessionQueue":
         return queued || canQueueTvVideo(video) ? [id] : [];
+      case "playNext":
+        return queueLength > 0 && (queued || (canQueueTvVideo(video) && queueLength < SESSION_QUEUE_LIMIT)) ? [id] : [];
       case "schedule":
         return video.status === "archived" ? [] : [id];
       case "playlist":

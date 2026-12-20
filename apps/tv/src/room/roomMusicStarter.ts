@@ -1,6 +1,6 @@
 import type { MusicApi, MusicSeed, MusicTrack } from "../music/musicApi";
 import type { MusicStarter } from "../music/musicRemote";
-import type { RoomQueueRequest } from "./roomApi";
+import type { RoomQueueRequest, RoomQueueSongs } from "./roomApi";
 
 /** Randomly reordered copy; `random` is for tests. */
 export function shuffled<T>(items: readonly T[], random: () => number = Math.random): T[] {
@@ -21,9 +21,11 @@ export function shuffled<T>(items: readonly T[], random: () => number = Math.ran
  * its songs in a shuffled order (as the web room page does); a station then
  * doesn't follow them. A playlist seed is already shuffled by the server.
  */
-export function roomMusicStarter({ api, play, titles, random }: {
+export function roomMusicStarter({ api, play, enqueue, titles, random }: {
   api: Pick<MusicApi, "album">;
   play: (request: RoomQueueRequest) => void;
+  /** "Play next" / "Add to queue" into what the room plays; it tells the listener how that went. */
+  enqueue?: (songs: RoomQueueSongs) => void;
   /** Names for the stations that come without one. */
   titles: { mix: string; liked: string };
   random?: () => number;
@@ -47,5 +49,12 @@ export function roomMusicStarter({ api, play, titles, random }: {
       const videoIds = ordered.slice(start).map((track) => track.videoId);
       if (videoIds.length) play({ title: options.from, videoIds });
     },
+    ...(enqueue ? {
+      // False: the room's own notice says how it went, not the music screens'.
+      async enqueueTracks(tracks: MusicTrack[], placement: "next" | "last", from: string) {
+        if (tracks.length) enqueue({ title: from, videoIds: tracks.map((track) => track.videoId), placement });
+        return false;
+      },
+    } : {}),
   };
 }

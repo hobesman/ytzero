@@ -24,6 +24,18 @@ export function addQueueVideo(items: Video[], video: Video): Video[] {
   if (items.length >= SESSION_QUEUE_LIMIT || items.some((item) => item.video_id === video.video_id)) return items;
   return [...items, video];
 }
+/**
+ * "Play next": the video goes right after the one playing (`currentId`), or
+ * first when that one isn't in the queue, as it then plays ahead of it. One
+ * already queued moves there; the playing one stays put.
+ */
+export function queueVideoNext(items: Video[], video: Video, currentId: string | null): Video[] {
+  if (video.video_id === currentId) return items;
+  const rest = items.filter((item) => item.video_id !== video.video_id);
+  if (rest.length === items.length && items.length >= SESSION_QUEUE_LIMIT) return items;
+  const at = currentId ? rest.findIndex((item) => item.video_id === currentId) + 1 : 0;
+  return [...rest.slice(0, at), video, ...rest.slice(at)];
+}
 export function moveQueueVideo(items: Video[], id: string, delta: -1 | 1): Video[] {
   const index = items.findIndex((video) => video.video_id === id);
   const target = index + delta;

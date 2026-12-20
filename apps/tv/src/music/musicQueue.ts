@@ -187,6 +187,24 @@ export function queueTrack(queue: MusicQueue, track: MusicTrack, placement: "nex
   return { queue: { ...moveItem(queue, from, to), queued }, change: { kind: "move", from, to } };
 }
 
+/**
+ * "Play next" or "Add to queue" for several songs, such as an album or a
+ * playlist: they keep their order, the first one right after the playing song
+ * or after the songs already added by hand. The changes are the player's, in order.
+ */
+export function queueTracks(queue: MusicQueue, tracks: readonly MusicTrack[], placement: "next" | "last"): { queue: MusicQueue; changes: QueueChange[] } {
+  // Each "next" goes straight after the playing song, so the last goes in first.
+  const order = placement === "next" ? [...tracks].reverse() : tracks;
+  const changes: QueueChange[] = [];
+  let edited = queue;
+  for (const track of order) {
+    const step = queueTrack(edited, track, placement);
+    edited = step.queue;
+    if (step.change) changes.push(step.change);
+  }
+  return { queue: edited, changes };
+}
+
 /** The listener dragged a song in Up next. Only songs still to come move. */
 export function moveUpcoming(queue: MusicQueue, from: number, to: number): QueueEdit {
   const last = queue.tracks.length - 1;

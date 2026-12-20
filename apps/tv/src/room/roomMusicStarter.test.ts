@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { MusicAlbumPage, MusicTrack } from "../music/musicApi";
-import type { RoomQueueRequest } from "./roomApi";
+import type { RoomQueueRequest, RoomQueueSongs } from "./roomApi";
 import { roomMusicStarter, shuffled } from "./roomMusicStarter";
 
 const track = (videoId: string) => ({ videoId, title: videoId }) as MusicTrack;
@@ -16,6 +16,16 @@ function setup(album?: Partial<MusicAlbumPage>) {
 }
 
 describe("room music starter", () => {
+  test("sends an album's songs for play next or add to queue, in order", async () => {
+    const queued: RoomQueueSongs[] = [];
+    const starter = roomMusicStarter({ api: { album: async () => ({ tracks: [] }) as unknown as MusicAlbumPage }, play: () => {}, enqueue: (songs) => queued.push(songs), titles });
+    expect(await starter.enqueueTracks!([track("a"), track("b")], "next", "Abbey Road")).toBe(false);
+    await starter.enqueueTracks!([track("c")], "last", "Help!");
+    expect(queued).toEqual([{ title: "Abbey Road", videoIds: ["a", "b"], placement: "next" }, { title: "Help!", videoIds: ["c"], placement: "last" }]);
+    // Without a way to queue into the room, the music screens leave the buttons out.
+    expect(setup().starter.enqueueTracks).toBeUndefined();
+  });
+
   test("sends a seed as it is, titled", async () => {
     const { sent, starter } = setup();
     await starter.start({ kind: "playlist", playlistId: "PL1", inOrder: true }, { from: "Road trip" });

@@ -5,6 +5,7 @@ import { decodePlaybackToken } from "../alexa/alexaPlayback";
 import { roomRecord } from "../alexa/alexaRoomControl";
 import { alexaNextPicks, type AlexaNextPicks } from "../alexa/alexaNextPicks";
 import { createAlexaRoomHistory, type AlexaRoomHistory } from "../alexa/alexaRoomHistory";
+import { roomListPlace } from "../alexa/alexaRoomQueueInsert";
 import { normalizeRoomName, type AlexaRoomStore } from "../alexa/alexaRooms";
 import type { AlexaRoomSettings } from "../alexa/alexaRoomSettings";
 import { musicTracks, type StoredMusicTrack } from "../music/musicCatalog";
@@ -71,9 +72,13 @@ export function registerAlexaRoomHistoryRoutes(api: Hono<ApiEnvironment>, depend
     const state = record && record.state !== "finished" ? decodePlaybackToken(record.token) : null;
     if (!state) return context.json({ room, playing: false, station: false, songs: [] });
     let ids: string[] = [];
-    const queue = state.queue ? await dependencies.settings.queueById(userId, state.queue.id) : null;
-    if (queue && !queue.seed && state.queue) ids = queue.videoIds.slice(state.queue.index + 1, state.queue.index + 1 + UPCOMING_LIMIT);
     const queuedNext = decodePlaybackToken(record?.nextToken);
+    const lined = queuedNext && queuedNext.videoId !== state.videoId ? record!.nextToken : null;
+    // The saved list this song is in, or that was queued after this station song or the one Alexa lined up.
+    const own = await roomListPlace(dependencies.settings, nextPicks, userId, record!.token);
+    const place = own ?? (lined ? await roomListPlace(dependencies.settings, nextPicks, userId, lined) : null);
+    const from = place ? place.index + (own ? 1 : 0) : 0;
+    if (place) ids = place.queue.videoIds.slice(from, from + UPCOMING_LIMIT);
     if (!ids.length && queuedNext && queuedNext.videoId !== state.videoId) ids = [queuedNext.videoId];
     // Before Alexa queues it, the song the skill chose as this one started; one never chosen, such as across a restart, is chosen now.
     const chosen = !ids.length && record ? nextPicks.peek(userId, record.token) ?? await within(nextPicks.ensure(userId, record.token), PICK_WAIT_MS) : null;
@@ -81,7 +86,7 @@ export function registerAlexaRoomHistoryRoutes(api: Hono<ApiEnvironment>, depend
     const found = await findTracks(ids);
     const songs = ids.flatMap((id) => { const track = found.get(id); return track ? [song(track)] : []; });
     // Once a saved queue's songs run out, a station like its last one carries on.
-    const station = !queue || queue.seed !== null || (state.queue ? state.queue.index + 1 + UPCOMING_LIMIT >= queue.videoIds.length : true);
+    const station = !place || from + UPCOMING_LIMIT >= place.queue.videoIds.length;
     return context.json({ room, playing: true, station, songs });
   });
 }
