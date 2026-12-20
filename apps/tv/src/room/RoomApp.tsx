@@ -17,7 +17,10 @@ import type { Language } from "../types";
 import { findRoom, roomDisplay } from "../../../../shared/room/roomState";
 import { timerName, timerWhere } from "../../../../shared/room/timerDisplay";
 import { ROOM_REMOTE_HEADER, RoomApi, type RoomQueueRequest, type RoomTimer, type RoomVideoRequest } from "./roomApi";
+import { RoomBooksTab, type RoomBooksPage } from "./RoomBooksTab";
 import { RoomIcon } from "./RoomIcon";
+import { useLoad } from "./RoomLibraryParts";
+import { RoomPlexTab, type RoomPlexPage } from "./RoomPlexTab";
 import type { RoomLyricsSources } from "./roomLyrics";
 import { RoomMusicTab, type RoomMusicSection } from "./RoomMusicTab";
 import { roomMusicStarter } from "./roomMusicStarter";
@@ -30,7 +33,7 @@ import { RoomTimerChip, RoomTimersScreen } from "./RoomTimers";
 import { newlyRinging } from "./timerAlerts";
 import { useNow, useRoomTimers, useRooms, useSkillNames } from "./useRoomState";
 
-type Tab = "now" | "music" | "tube" | "timers";
+type Tab = "now" | "music" | "tube" | "books" | "plex" | "timers";
 
 type Props = {
   api: YtZeroApi; instanceUrl: string; accessToken: string | undefined; t: Translate; language: Language; profiles: PhoneProfiles;
@@ -88,6 +91,17 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
   const [tubePages, setTubePages] = useState<RoomTubePage[]>([]);
   const openTubePage = useCallback((page: RoomTubePage) => setTubePages((open) => [...open.slice(-9), page]), []);
   const closeTubePage = useCallback(() => setTubePages((open) => open.slice(0, -1)), []);
+  const [bookPages, setBookPages] = useState<RoomBooksPage[]>([]);
+  const openBookPage = useCallback((page: RoomBooksPage) => setBookPages((open) => [...open.slice(-9), page]), []);
+  const closeBookPage = useCallback(() => setBookPages((open) => open.slice(0, -1)), []);
+  const [plexPages, setPlexPages] = useState<RoomPlexPage[]>([]);
+  const openPlexPage = useCallback((page: RoomPlexPage) => setPlexPages((open) => [...open.slice(-9), page]), []);
+  const closePlexPage = useCallback(() => setPlexPages((open) => open.slice(0, -1)), []);
+  // Books and Plex get a tab when the server has them set up; one that can't say yet still gets it, to show why.
+  const booksStatus = useLoad(useCallback(() => roomApi.booksStatus(), [roomApi]));
+  const plexStatus = useLoad(useCallback(() => roomApi.plexStatus(), [roomApi]));
+  const booksOn = booksStatus.data?.enabled === true || booksStatus.failed;
+  const plexOn = plexStatus.data?.enabled === true || plexStatus.failed;
 
   useEffect(() => {
     let live = true;
@@ -115,11 +129,13 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
       if (settingsOpen) { setSettingsOpen(false); return true; }
       if (tab === "music" && musicPages.length) { closeMusicPage(); return true; }
       if (tab === "tube" && tubePages.length) { closeTubePage(); return true; }
+      if (tab === "books" && bookPages.length) { closeBookPage(); return true; }
+      if (tab === "plex" && plexPages.length) { closePlexPage(); return true; }
       if (tab !== "now") { setTab("now"); return true; }
       return false;
     });
     return () => subscription.remove();
-  }, [account, closeMusicPage, closeTubePage, musicPages.length, picking, settingsOpen, tab, tubePages.length]);
+  }, [account, bookPages.length, closeBookPage, closeMusicPage, closePlexPage, closeTubePage, musicPages.length, picking, plexPages.length, settingsOpen, tab, tubePages.length]);
 
   const playSongs = (songs: { videoId: string }[], from: number, title: string) => {
     if (!roomName) return;
@@ -156,16 +172,39 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
     subtitleText: (url) => tubeApi.subtitleText(url),
     readAlong: (bookId) => roomApi.readAlong(bookId),
   }), [musicApi, roomApi, tubeApi]);
+  // A book or a title starts by the server noting it for the room; an answer with `error` didn't reach the Echo.
+  const playBook = useCallback((bookId: string, chapter?: number) => {
+    const target = roomRef.current;
+    if (!target) return;
+    setTab("now");
+    void commandRef.current(target, "play", async () => {
+      const answer = await roomApi.playBook(target, { bookId, ...(chapter === undefined ? {} : { chapter }) });
+      if (answer.error) throw new Error(answer.error);
+    });
+  }, [roomApi]);
+  const playPlex = useCallback((itemId: string, startSeconds?: number) => {
+    const target = roomRef.current;
+    if (!target) return;
+    setTab("now");
+    void commandRef.current(target, "play", async () => {
+      const answer = await roomApi.playPlex(target, { itemId, ...(startSeconds === undefined ? {} : { startSeconds }) });
+      if (answer.error) throw new Error(answer.error);
+    });
+  }, [roomApi]);
   const page = useRef<ScrollView>(null);
   const [musicSeen, setMusicSeen] = useState(false);
   if (tab === "music" && !musicSeen) setMusicSeen(true);
   const [tubeSeen, setTubeSeen] = useState(false);
   if (tab === "tube" && !tubeSeen) setTubeSeen(true);
+  const [booksSeen, setBooksSeen] = useState(false);
+  if (tab === "books" && !booksSeen) setBooksSeen(true);
+  const [plexSeen, setPlexSeen] = useState(false);
+  if (tab === "plex" && !plexSeen) setPlexSeen(true);
   const playingId = room?.current?.origin === "music" ? room.current.videoId ?? null : null;
 
   const body = forbidden ? <TvEmptyState compact title={t("roomNotAllowed")} />
     : snapshot && !rooms.length ? <TvEmptyState compact title={t("roomNoRooms")} description={t("roomNoRoomsHint")} />
-    : tab === "music" || tab === "tube" ? null
+    : tab === "music" || tab === "tube" || tab === "books" || tab === "plex" ? null
     : tab === "timers" ? <RoomTimersScreen timers={timers} off={timersOff} roomName={roomName} t={t} language={language} />
     : <ScrollView ref={page} contentContainerStyle={styles.scroll}>
       {snapshot && room ? <>
@@ -179,6 +218,8 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
     { key: "now", label: t("roomNowPlaying"), icon: <RoomIcon name="speaker" color={tab === "now" ? phoneColors.text : phoneColors.textMuted} size={24} /> },
     { key: "music", label: t("roomTabMusic"), icon: <MusicIcon name="note" color={tab === "music" ? phoneColors.text : phoneColors.textMuted} size={24} /> },
     { key: "tube", label: t("roomTabTube"), icon: <SidebarIcon name="subscriptions" color={tab === "tube" ? phoneColors.text : phoneColors.textMuted} size={24} /> },
+    ...(booksOn ? [{ key: "books" as const, label: t("roomTabBooks"), icon: <RoomIcon name="book" color={tab === "books" ? phoneColors.text : phoneColors.textMuted} size={24} /> }] : []),
+    ...(plexOn ? [{ key: "plex" as const, label: t("roomTabPlex"), icon: <RoomIcon name="film" color={tab === "plex" ? phoneColors.text : phoneColors.textMuted} size={24} /> }] : []),
     { key: "timers", label: t("roomTimersTitle"), icon: <RoomIcon name="timer" color={tab === "timers" ? phoneColors.text : phoneColors.textMuted} size={24} /> },
   ];
 
@@ -221,6 +262,14 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
         <RoomTubeTab api={tubeApi} roomApi={roomApi} roomName={roomName} t={t} language={language} visible={tab === "tube" && !settingsOpen}
           pages={tubePages} onOpen={openTubePage} onBack={closeTubePage} onPlay={playVideo} />
       </View> : null}
+      {!forbidden && booksSeen ? <View style={[styles.layer, tab !== "books" && styles.gone]}>
+        <RoomBooksTab api={roomApi} roomName={roomName} t={t} visible={tab === "books" && !settingsOpen} current={room?.current ?? null}
+          pages={bookPages} onOpen={openBookPage} onBack={closeBookPage} onPlay={playBook} />
+      </View> : null}
+      {!forbidden && plexSeen ? <View style={[styles.layer, tab !== "plex" && styles.gone]}>
+        <RoomPlexTab api={roomApi} roomName={roomName} t={t} visible={tab === "plex" && !settingsOpen} current={room?.current ?? null}
+          libraries={plexStatus.data?.libraries ?? []} pages={plexPages} onOpen={openPlexPage} onBack={closePlexPage} onPlay={playPlex} />
+      </View> : null}
       {settingsOpen ? <View style={[styles.layer, styles.settings]}><PhoneSettingsScreen api={api} settings={settings} t={t} /></View> : null}
     </View>
     <View style={styles.tabBar}>
@@ -229,7 +278,7 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
         return <Pressable key={item.key} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={item.label}
           onPress={() => { setSettingsOpen(false); setTab(item.key); }} style={styles.tab}>
           {item.icon}
-          <Text numberOfLines={1} style={[styles.tabLabel, { color: selected ? phoneColors.text : phoneColors.textMuted }]}>{item.label}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.tabLabel, { color: selected ? phoneColors.text : phoneColors.textMuted }]}>{item.label}</Text>
         </Pressable>;
       })}
     </View>

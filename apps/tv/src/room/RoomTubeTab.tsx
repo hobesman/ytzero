@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, TextInput, View, type ImageSourcePropType } from "react-native";
+import { ActivityIndicator, FlatList, Image, StyleSheet, Text, View, type ImageSourcePropType } from "react-native";
 import type { YtZeroApi } from "../api";
-import { SidebarIcon } from "../components/SidebarIcon";
 import type { Translate } from "../i18n";
 import { PhoneChip } from "../phone/PhoneChip";
 import { PhoneListRow } from "../phone/PhoneList";
@@ -11,6 +10,7 @@ import { PhoneVideoCard } from "../phone/PhoneVideoCard";
 import { matchingChannels, type YoutubeSearchPlaylist } from "../search";
 import type { Channel, Language, Video } from "../types";
 import type { RoomApi, RoomVideoRequest } from "./roomApi";
+import { RoomPageBar, RoomSearchField, useLoad } from "./RoomLibraryParts";
 import { fillRoom } from "./roomMessages";
 import { roomChannelName, roomFollowedChannels, roomPlayable, type RoomTubePage } from "./roomTube";
 
@@ -22,22 +22,6 @@ type Row = { kind: "heading"; key: string; title: string; hint?: string } | { ki
   | { kind: "video"; key: string; video: Video; art?: ImageSourcePropType | null }
   | { kind: "channel"; key: string; channel: Channel } | { kind: "playlist"; key: string; playlist: YoutubeSearchPlaylist }
   | { kind: "actions"; key: string; actions: { label: string; primary?: boolean; onPress: () => void }[] } | { kind: "loading"; key: string };
-
-type Load<T> = { data: T | null; failed: boolean; retry: () => void };
-
-/** Loads once `enabled`, again on `retry` or when `load` changes; keeps the last answer while reloading. */
-function useLoad<T>(load: () => Promise<T>, enabled = true): Load<T> {
-  const [state, setState] = useState<{ data: T | null; failed: boolean }>({ data: null, failed: false });
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    if (!enabled) return;
-    let live = true;
-    setState((current) => ({ ...current, failed: false }));
-    load().then((data) => { if (live) setState({ data, failed: false }); }, () => { if (live) setState((current) => ({ ...current, failed: true })); });
-    return () => { live = false; };
-  }, [attempt, enabled, load]);
-  return { ...state, retry: useCallback(() => setAttempt((value) => value + 1), []) };
-}
 
 type Props = {
   api: YtZeroApi; roomApi: RoomApi; roomName: string; t: Translate; language: Language; visible: boolean;
@@ -53,7 +37,6 @@ type Props = {
  * playlist pages are kept by RoomApp so that Back closes them.
  */
 export function RoomTubeTab({ api, roomApi, roomName, t, language, visible, pages, onOpen, onBack, onPlay }: Props) {
-  const [text, setText] = useState("");
   const [query, setQuery] = useState("");
   const [seen, setSeen] = useState(visible);
   if (visible && !seen) setSeen(true);
@@ -77,10 +60,7 @@ export function RoomTubeTab({ api, roomApi, roomName, t, language, visible, page
 
   const top = pages.at(-1) ?? null;
   if (top) return <View style={styles.screen}>
-    <View style={styles.pageBar}>
-      <Pressable hitSlop={10} accessibilityRole="button" accessibilityLabel={t("back")} onPress={onBack} style={styles.back}><Text style={styles.backGlyph}>‹</Text></Pressable>
-      <Text numberOfLines={1} style={styles.pageTitle}>{top.kind === "channel" ? top.name : top.title}</Text>
-    </View>
+    <RoomPageBar title={top.kind === "channel" ? top.name : top.title} onBack={onBack} t={t} />
     {top.kind === "channel" ? <ChannelPage key={top.id} api={api} page={top} roomName={roomName} t={t} language={language} source={source} onPlay={onPlay} onPlayVideo={playVideo} />
       : <PlaylistPage key={top.id} api={api} page={top} roomName={roomName} t={t} language={language} source={source} onPlay={onPlay} onPlayVideo={playVideo} />}
   </View>;
@@ -129,16 +109,8 @@ export function RoomTubeTab({ api, roomApi, roomName, t, language, visible, page
     else if (!channels.data && !inProgress.data && !recent.data) rows.push({ kind: "loading", key: "loading" });
   }
 
-  const search = () => setQuery(text.trim());
   return <View style={styles.screen}>
-    <View style={styles.field}>
-      <SidebarIcon name="search" color={phoneColors.textMuted} size={20} />
-      <TextInput value={text} onChangeText={setText} onSubmitEditing={search} returnKeyType="search" placeholder={t("roomVideoSearchPlaceholder")}
-        placeholderTextColor={phoneColors.textMuted} style={styles.input} autoCorrect={false} accessibilityLabel={t("roomVideoSearchPlaceholder")} />
-      {text || query ? <Pressable hitSlop={10} accessibilityRole="button" accessibilityLabel={t("searchClear")} onPress={() => { setText(""); setQuery(""); }}>
-        <Text style={styles.clear}>×</Text>
-      </Pressable> : null}
-    </View>
+    <RoomSearchField placeholder={t("roomVideoSearchPlaceholder")} query={query} onSearch={setQuery} t={t} />
     <TubeRows rows={rows} header={<Text style={styles.hint}>{t("roomVideosHint")}</Text>} t={t} language={language} source={source}
       onPlayVideo={playVideo} onOpenChannel={openChannel} onOpenPlaylist={(playlist) => onOpen({ kind: "playlist", id: playlist.playlistId, title: playlist.title })} />
   </View>;
@@ -223,9 +195,6 @@ function PlaylistPage({ api, page, roomName, t, language, source, onPlay, onPlay
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  field: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 16, marginBottom: 6, paddingHorizontal: 14, height: 44, borderRadius: 22, backgroundColor: phoneColors.surfaceRaised },
-  input: { flex: 1, ...phoneType.body, color: phoneColors.text, paddingVertical: 0 },
-  clear: { color: phoneColors.textMuted, fontSize: 24, lineHeight: 26 },
   list: { paddingBottom: 24 },
   headingBox: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8, gap: 2 },
   heading: { ...phoneType.section, color: phoneColors.text },
@@ -235,8 +204,4 @@ const styles = StyleSheet.create({
   loading: { paddingVertical: 20 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, paddingVertical: 8 },
   avatar: { width: 26, height: 26, borderRadius: 13 },
-  pageBar: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingBottom: 4 },
-  back: { width: 28, alignItems: "flex-start" },
-  backGlyph: { color: phoneColors.text, fontSize: 34, lineHeight: 36, marginTop: -4 },
-  pageTitle: { flex: 1, ...phoneType.title, color: phoneColors.text },
 });

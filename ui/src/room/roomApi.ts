@@ -2,11 +2,13 @@ import { http } from "../apiHttp";
 import type { MusicSeed } from "../music/musicApi";
 import type {
   RoomOrigin, AlexaSkill, RoomBookProgress, RoomCurrent, RoomNowPlaying, RoomPendingPlay, RoomHomeAssistant, RoomDevice, AlexaRoom, AlexaRooms, RoomAction, RoomHistoryItem, RoomUpcoming, RoomTimerStatus, RoomTimer, RoomTimers,
+  RoomBookSummary, RoomLibrarySort, RoomBookChapter, RoomBook, RoomQueuedBook, RoomPlexSort, RoomPlexRating, RoomPlexLibrary, RoomPlexSummary, RoomPlexItem, RoomPlexShow,
 } from "../../../shared/room/roomTypes";
 
 /** The rooms API's answers are shared with the phone app's room mode. */
 export type {
   RoomOrigin, AlexaSkill, RoomBookProgress, RoomCurrent, RoomNowPlaying, RoomPendingPlay, RoomHomeAssistant, RoomDevice, AlexaRoom, AlexaRooms, RoomAction, RoomHistoryItem, RoomUpcoming, RoomTimerStatus, RoomTimer, RoomTimers,
+  RoomBookSummary, RoomLibrarySort, RoomBookChapter, RoomBook, RoomQueuedBook, RoomPlexSort, RoomPlexRating, RoomPlexLibrary, RoomPlexSummary, RoomPlexItem, RoomPlexShow,
 } from "../../../shared/room/roomTypes";
 
 /** A station the music skill can start: what the music pages play, less a single track. */
@@ -27,26 +29,6 @@ export type HomeAssistantPlayers = {
 
 export type RoomPairResult = { room: string; entity: string; paired: AlexaSkill[]; failed: { skill: AlexaSkill; reason: string }[] };
 
-/** A book from Audiobookshelf in a list. Seconds. */
-export type RoomBookSummary = {
-  id: string; libraryId: string; title: string; author: string; seriesName: string | null; duration: number; numChapters: number;
-  progress: { currentTime: number; progress: number; isFinished: boolean } | null;
-};
-
-/** The library's order: newest added, a shuffle, or by title. */
-export type RoomLibrarySort = "newest" | "random" | "title";
-
-export type RoomBookChapter = { index: number; start: number; end: number; title: string };
-
-export type RoomBook = {
-  id: string; libraryId: string; title: string; subtitle: string | null; author: string; narrator: string | null;
-  series: { id: string; name: string; sequence: string | null }[]; duration: number; files: number; chapters: RoomBookChapter[];
-  progress: { currentTime: number; progress: number; isFinished: boolean; lastUpdate: number } | null;
-};
-
-/** The book queued for a room, which "ask hoban books to play my book" plays. */
-export type RoomQueuedBook = { room: string; bookId: string; title: string; startSeconds: number | null; savedAt: string };
-
 const room = (name: string) => `/alexa/rooms/${encodeURIComponent(name)}`;
 
 /** The Books tab's conversation with the server: Audiobookshelf, through YT Zero. */
@@ -64,23 +46,6 @@ export const roomBooksApi = {
   play: (name: string, request: { bookId: string; chapter?: number }) =>
     http<{ book: RoomQueuedBook; error?: string }>(`${room(name)}/book`, { method: "PUT", body: JSON.stringify({ ...request, play: true }) }),
 };
-
-export type RoomPlexSort = "newest" | "title";
-/** The highest age rating to list; each includes those below it, movie and TV alike ("pg" is G, PG, TV-Y to TV-PG). */
-export type RoomPlexRating = "g" | "pg" | "pg13" | "r" | "all";
-export interface RoomPlexLibrary { id: string; type: "movie" | "show"; title: string }
-/** A movie, show or episode in a list. Times are seconds. */
-export interface RoomPlexSummary {
-  id: string; type: "movie" | "show" | "episode"; title: string; year: number | null; showTitle: string | null;
-  duration: number; viewOffset: number; watched: boolean; leafCount: number; viewedLeafCount: number;
-}
-/** A movie or an episode, with where it would resume and its chapters. */
-export interface RoomPlexItem {
-  id: string; type: "movie" | "episode"; title: string; year: number | null; show: { id: string; title: string } | null;
-  season: number | null; episode: number | null; duration: number; viewOffset: number; watched: boolean; resumeAt: number;
-  chapters: { index: number; title: string; start: number; end: number }[]; overview?: string;
-}
-export interface RoomPlexShow extends RoomPlexSummary { overview: string; nextUpId: string | null; seasons: { season: number; episodes: RoomPlexItem[] }[] }
 
 /** Hoban Plex for the room: Plex's movie and TV libraries, and starting a title on the room's Echo. */
 export const roomPlexApi = {

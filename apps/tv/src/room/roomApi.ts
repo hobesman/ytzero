@@ -1,11 +1,13 @@
 import { ApiError, type ImageSource } from "../api";
 import type { MusicSeed } from "../music/musicApi";
 import type {
-  AlexaRooms, AlexaSkill, RoomAction, RoomHistoryItem, RoomTimers, RoomUpcoming,
+  AlexaRooms, AlexaSkill, RoomAction, RoomBook, RoomBookSummary, RoomHistoryItem, RoomLibrarySort, RoomPlexItem, RoomPlexLibrary,
+  RoomPlexRating, RoomPlexShow, RoomPlexSort, RoomPlexSummary, RoomQueuedBook, RoomTimers, RoomUpcoming,
 } from "../../../../shared/room/roomTypes";
 
 export type {
-  AlexaRoom, AlexaRooms, AlexaSkill, RoomAction, RoomCurrent, RoomHistoryItem, RoomPendingPlay, RoomTimer, RoomTimers, RoomUpcoming,
+  AlexaRoom, AlexaRooms, AlexaSkill, RoomAction, RoomBook, RoomBookChapter, RoomBookSummary, RoomCurrent, RoomHistoryItem, RoomLibrarySort,
+  RoomPendingPlay, RoomPlexItem, RoomPlexLibrary, RoomPlexRating, RoomPlexShow, RoomPlexSort, RoomPlexSummary, RoomQueuedBook, RoomTimer, RoomTimers, RoomUpcoming,
 } from "../../../../shared/room/roomTypes";
 
 /**
@@ -129,6 +131,62 @@ export class RoomApi {
     }
   }
 
+  /** Whether Audiobookshelf is set up for Hoban Books. */
+  booksStatus(): Promise<{ enabled: boolean; reason?: string }> {
+    return this.request("/alexa/books");
+  }
+
+  async booksContinue(): Promise<RoomBookSummary[]> {
+    return (await this.request<{ books: RoomBookSummary[] }>("/alexa/books/continue", {}, 20_000)).books;
+  }
+
+  /** A search across the book libraries, or one page of the library in `sort` order. */
+  booksLibrary(query: string, page: number, sort: RoomLibrarySort): Promise<{ books: RoomBookSummary[]; total: number; page: number; pageSize: number }> {
+    const params = new URLSearchParams(query ? { q: query } : { page: String(page), sort });
+    return this.request(`/alexa/books/library?${params}`, {}, 20_000);
+  }
+
+  async book(id: string): Promise<RoomBook> {
+    return (await this.request<{ book: RoomBook }>(`/alexa/books/items/${encodeURIComponent(id)}`, {}, 20_000)).book;
+  }
+
+  bookCover(id: string): ImageSource | null {
+    return this.artSource(`/api/alexa/books/items/${encodeURIComponent(id)}/cover`);
+  }
+
+  /** Queues a book for the room, from a chapter or its saved place, and starts it on the room's Echo. */
+  playBook(name: string, request: { bookId: string; chapter?: number }): Promise<{ book: RoomQueuedBook; error?: string }> {
+    return this.request(`${room(name)}/book`, { method: "PUT", body: JSON.stringify({ ...request, play: true }) }, 30_000);
+  }
+
+  /** Whether Plex is set up for Hoban Plex, and its movie and TV libraries. */
+  plexStatus(): Promise<{ enabled: boolean; reason?: string; libraries: RoomPlexLibrary[] }> {
+    return this.request("/alexa/plex");
+  }
+
+  async plexOnDeck(rating: RoomPlexRating): Promise<RoomPlexItem[]> {
+    return (await this.request<{ items: RoomPlexItem[] }>(`/alexa/plex/deck?rating=${rating}`, {}, 20_000)).items;
+  }
+
+  /** A search across the libraries, or one page of a library. */
+  plexLibrary(request: ({ query: string } | { libraryId: string; page: number; sort: RoomPlexSort }) & { rating: RoomPlexRating }): Promise<{ items: RoomPlexSummary[]; total: number; page: number; pageSize: number }> {
+    const params = new URLSearchParams({ rating: request.rating, ...("query" in request ? { q: request.query } : { libraryId: request.libraryId, page: String(request.page), sort: request.sort }) });
+    return this.request(`/alexa/plex/library?${params}`, {}, 20_000);
+  }
+
+  plexItem(id: string): Promise<{ item: RoomPlexItem } | { show: RoomPlexShow }> {
+    return this.request(`/alexa/plex/items/${encodeURIComponent(id)}`, {}, 20_000);
+  }
+
+  plexPoster(id: string): ImageSource | null {
+    return this.artSource(`/api/alexa/plex/items/${encodeURIComponent(id)}/poster`);
+  }
+
+  /** Starts a movie or an episode on the room's Echo: from `startSeconds`, or else from its saved place. */
+  playPlex(name: string, request: { itemId: string; startSeconds?: number }): Promise<{ via: string; error?: string }> {
+    return this.request(`${room(name)}/plex`, { method: "POST", body: JSON.stringify(request) }, 30_000);
+  }
+
   /** Every Alexa timer on the account, each with the room it belongs to. */
   timers(): Promise<RoomTimers> {
     return this.request("/alexa/timers");
@@ -146,7 +204,7 @@ export class RoomApi {
     if (!resolved) return null;
     let source = this.art.get(resolved.uri);
     if (!source) {
-      source = { uri: resolved.uri, ...(resolved.signed && this.accessToken ? { headers: { Authorization: `Bearer ${this.accessToken}` } } : {}) };
+      source = { uri: resolved.uri, ...(resolved.signed && this.accessToken ? { headers: { Authorization: `Bearer ${this.accessToken}`, [ROOM_REMOTE_HEADER]: "1" } } : {}) };
       if (this.art.size > 200) this.art.clear();
       this.art.set(resolved.uri, source);
     }
