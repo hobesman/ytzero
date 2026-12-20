@@ -7,7 +7,7 @@ import { alexaConfig, resolveAlexaProfile, type AlexaConfig } from "../alexa/ale
 import { speak, type AlexaResponse } from "../alexa/alexaPlayback";
 import { describeAlexaExchange } from "../alexa/alexaLogging";
 import { envelopeWithoutStreamStarts, responseWithStreamStarts } from "../alexa/alexaStreamTokens";
-import { decodePlaybackToken } from "../alexa/alexaPlayback";
+import { decodePlaybackToken, type AlexaQueueRef } from "../alexa/alexaPlayback";
 import { answerRoomIntent, trackDevice, type NowPlayingTracking } from "../alexa/alexaRoomIntents";
 import { createAlexaRoomStore, type AlexaRoomStore } from "../alexa/alexaRooms";
 import { createAlexaRoomSettings, type AlexaRoomSettings } from "../alexa/alexaRoomSettings";
@@ -167,9 +167,10 @@ export function createAlexaRouter(dependencies: AlexaRouteDependencies = {}): Ho
       .catch(() => {});
   };
 
-  let musicSkill: (Handler & { chooseFor?: (userId: number, token: string) => void }) | null = null;
+  type ChooseFor = (userId: number, token: string, queue?: AlexaQueueRef) => void;
+  let musicSkill: (Handler & { chooseFor?: ChooseFor }) | null = null;
   const nextPicks = dependencies.skill?.nextPicks ?? alexaNextPicks;
-  const musicSkillFor = (settings: AlexaConfig): Handler & { chooseFor?: (userId: number, token: string) => void } => {
+  const musicSkillFor = (settings: AlexaConfig): Handler & { chooseFor?: ChooseFor } => {
     if (musicSkill) return musicSkill;
     const client = musicClientFor();
     const pages = createMusicPages(client);
@@ -231,9 +232,9 @@ export function createAlexaRouter(dependencies: AlexaRouteDependencies = {}): Ho
     return "disabled" in settings ? null : settings;
   };
   // Up next on the room page asks for a choice a song never got, such as one playing across a restart.
-  nextPicks.setChooser((userId, token) => {
+  nextPicks.setChooser((userId, token, queue) => {
     const settings = enabled();
-    if (settings) musicSkillFor(settings).chooseFor?.(userId, token);
+    if (settings) musicSkillFor(settings).chooseFor?.(userId, token, queue);
   });
   const books = createAlexaBookRoutes({ ...dependencies.books, enabled, rooms: tracking.rooms, isChild, now });
   const movies = createAlexaMovieRoutes({ ...dependencies.movies, enabled, rooms: tracking.rooms, isChild, now });

@@ -1,6 +1,9 @@
 import type { StoredMusicTrack } from "../music/musicCatalog";
 import type { AlexaQueueRef } from "./alexaPlayback";
 
+/** Makes a stream's choice; `queue` puts the stream at that place in a room's list of songs first. */
+type Chooser = (userId: number, token: string, queue?: AlexaQueueRef) => void;
+
 /** The song chosen to follow a stream, and its place in a room's queue when it comes from one. */
 export interface AlexaNextPick {
   track: StoredMusicTrack;
@@ -26,8 +29,14 @@ export interface AlexaNextPicks {
    * song already playing has none until Alexa asks for the next one.
    */
   ensure: (userId: number, token: string) => Promise<AlexaNextPick | null> | undefined;
-  /** How `ensure` makes a choice: the music skill's own. */
-  setChooser: (choose: (userId: number, token: string) => void) => void;
+  /**
+   * Throws a stream's choice away and makes it again: songs were put into
+   * the room's queue after it. With `queue`, a station's stream goes on into
+   * that list, from the place given as its own.
+   */
+  rechoose: (userId: number, token: string, queue?: AlexaQueueRef) => void;
+  /** How `ensure` and `rechoose` make a choice: the music skill's own. */
+  setChooser: (choose: Chooser) => void;
 }
 
 /** Streams whose choice is kept: a few rooms' worth, with room to spare. */
@@ -36,12 +45,16 @@ const PICK_LIMIT = 64;
 export function createAlexaNextPicks(): AlexaNextPicks {
   const picks = new Map<string, { promise: Promise<AlexaNextPick | null>; value: AlexaNextPick | null }>();
   const key = (userId: number, token: string) => `${userId}:${token}`;
-  let chooser: ((userId: number, token: string) => void) | null = null;
+  let chooser: Chooser | null = null;
   return {
     get: (userId, token) => picks.get(key(userId, token))?.promise,
     ensure: (userId, token) => {
       if (!picks.has(key(userId, token))) chooser?.(userId, token);
       return picks.get(key(userId, token))?.promise;
+    },
+    rechoose: (userId, token, queue) => {
+      picks.delete(key(userId, token));
+      chooser?.(userId, token, queue);
     },
     setChooser: (choose) => { chooser = choose; },
     peek: (userId, token) => picks.get(key(userId, token))?.value ?? null,

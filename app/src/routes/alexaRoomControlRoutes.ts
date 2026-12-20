@@ -1,6 +1,8 @@
 import type { Context, Hono } from "hono";
 import { alexaConfig } from "../alexa/alexaConfig";
+import { alexaNextPicks, type AlexaNextPicks } from "../alexa/alexaNextPicks";
 import type { AlexaSkillKind } from "../alexa/alexaNowPlaying";
+import { insertIntoRoomQueue } from "../alexa/alexaRoomQueueInsert";
 import {
   controlRoom, pairRoom, parseRoomAction, playRoomQueue, RoomControlError, roomSpelling, type RoomControlDependencies,
 } from "../alexa/alexaRoomControl";
@@ -47,6 +49,8 @@ export interface AlexaRoomControlDependencies {
   plex?: () => PlexBrowseClient | { disabled: string };
   /** Each room's recent plays. */
   roomHistory?: AlexaRoomHistory;
+  /** The song the music skill chose to follow each stream; see alexaNextPicks.ts. */
+  nextPicks?: AlexaNextPicks;
 }
 
 let defaultClient: { key: string; client: HomeAssistantClient } | null = null;
@@ -98,6 +102,8 @@ export async function homeAssistantByRoom(
   return result;
 }
 
+const titleOf = (given: Record<string, unknown> | null) => typeof given?.title === "string" ? given.title.replace(/\s+/g, " ").trim() : "";
+
 const publicQueue = (queue: AlexaRoomQueue | null) => queue && {
   queueId: queue.queueId, room: queue.room, title: queue.title, seed: queue.seed, videoIds: queue.videoIds, savedAt: queue.savedAt,
 };
@@ -114,6 +120,7 @@ export function registerAlexaRoomControlRoutes(api: Hono<ApiEnvironment>, depend
   const skills = dependencies.skills ?? defaultSkills;
   const knownSongs = dependencies.knownSongs ?? defaultKnownSongs;
   const videoLookup = dependencies.videoLookup ?? defaultVideoLookup;
+  const nextPicks = dependencies.nextPicks ?? alexaNextPicks;
 
   const roomParam = (context: ApiContext) => normalizeRoomName(context.req.param("room"));
   const body = async (context: ApiContext) => await context.req.json().catch(() => null) as Record<string, unknown> | null;
@@ -234,14 +241,38 @@ export function registerAlexaRoomControlRoutes(api: Hono<ApiEnvironment>, depend
     if (given.seed != null && !seed) return context.json({ error: "invalid seed" }, 400);
     if (!videoIds) return context.json({ error: "videoIds must be a list of video IDs" }, 400);
     if (Boolean(seed) === Boolean(videoIds.length)) return context.json({ error: "give either videoIds or a seed" }, 400);
-    const known = videoIds.length ? await knownSongs(videoIds) : new Set<string>();
-    const unknown = videoIds.filter((id) => !known.has(id));
+    const unknown = await unknownSongs(videoIds);
     if (unknown.length) return context.json({ error: "some songs aren't in the music catalog", unknown }, 400);
     const userId = currentUserId(context);
     const spelled = await roomSpelling(await rooms.devices(userId), settings, userId, room);
-    const title = typeof given.title === "string" ? given.title.replace(/\s+/g, " ").trim() : "";
-    const queue = await settings.saveQueue(userId, spelled, { title, seed, videoIds }, now());
-    if (given.play !== true) return context.json({ queue: publicQueue(queue) });
+    return saveQueue(context, userId, spelled, { title: titleOf(given), seed, videoIds }, given.play === true);
+  });
+
+  // "Play next" / "Add to queue": { videoIds, placement: "next" | "last" } into what the room's Echo plays. With no music playing there, they play as the room's queue.
+  api.post("/alexa/rooms/:room/queue/songs", async (context) => {
+    const room = roomParam(context);
+    const given = await body(context);
+    const videoIds = given ? cleanVideoIds(given.videoIds) : null;
+    const placement = given?.placement === "next" || given?.placement === "last" ? given.placement : null;
+    if (!room || !videoIds?.length || !placement) return context.json({ error: "give a room and { videoIds: [...], placement: \"next\" | \"last\" }" }, 400);
+    const unknown = await unknownSongs(videoIds);
+    if (unknown.length) return context.json({ error: "some songs aren't in the music catalog", unknown }, 400);
+    const userId = currentUserId(context);
+    const spelled = await roomSpelling(await rooms.devices(userId), settings, userId, room);
+    const queue = await insertIntoRoomQueue({ rooms, settings, picks: nextPicks }, userId, spelled, videoIds, placement, now());
+    if (queue) return context.json({ queue: publicQueue(queue), inserted: true });
+    return saveQueue(context, userId, spelled, { title: titleOf(given), seed: null, videoIds }, true);
+  });
+
+  async function unknownSongs(videoIds: readonly string[]): Promise<string[]> {
+    const known = videoIds.length ? await knownSongs(videoIds) : new Set<string>();
+    return videoIds.filter((id) => !known.has(id));
+  }
+
+  /** Saves the room's queue, and starts it when asked. */
+  async function saveQueue(context: ApiContext, userId: number, spelled: string, given: Parameters<AlexaRoomSettings["saveQueue"]>[2], play: boolean) {
+    const queue = await settings.saveQueue(userId, spelled, given, now());
+    if (!play) return context.json({ queue: publicQueue(queue) });
     const ready = controls();
     if (typeof ready === "string") return context.json({ queue: publicQueue(queue), error: ready }, 503);
     try {
@@ -252,7 +283,7 @@ export function registerAlexaRoomControlRoutes(api: Hono<ApiEnvironment>, depend
       }
       throw error;
     }
-  });
+  }
 
   api.delete("/alexa/rooms/:room/queue", async (context) => {
     const room = roomParam(context);

@@ -5,7 +5,7 @@ import { stationSeedKey, type MusicStations, type StationSeed } from "../music/m
 import type { MusicPlaylist, YouTubeMusicClient } from "../music/youtubeMusicClient";
 import {
   advancedState, decodePlaybackToken, encodePlaybackToken, playDirective, playResponse, retriedState, silent, speak, stopDirective,
-  type AlexaPlaybackState, type AlexaResponse,
+  type AlexaPlaybackState, type AlexaQueueRef, type AlexaResponse,
 } from "./alexaPlayback";
 import { createAlexaNextPicks, type AlexaNextPick, type AlexaNextPicks } from "./alexaNextPicks";
 import { nextInQueue, startRoomQueue, type AlexaQueueSource } from "./alexaQueue";
@@ -375,10 +375,14 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
     }
   }
 
-  /** Chooses the song after a stream that has no choice yet, such as one playing across a restart. */
-  function chooseFor(userId: number, token: string): void {
+  /**
+   * Chooses the song after a stream that has no choice yet, such as one
+   * playing across a restart, or whose choice was thrown away because songs
+   * were queued after it. `queue` is the stream's place in a room's list.
+   */
+  function chooseFor(userId: number, token: string, queue?: AlexaQueueRef): void {
     const state = decodePlaybackToken(token);
-    if (state) chooseAhead(userId, token, state);
+    if (state) chooseAhead(userId, token, queue ? { ...state, queue } : state);
   }
 
   return { handle, chooseFor };
