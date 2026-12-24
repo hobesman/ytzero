@@ -76,10 +76,13 @@ function validDate(value: string | null | undefined): Date | null {
   return Number.isNaN(date.valueOf()) ? null : date;
 }
 
-export function WatchScreen({ api, incognito, isChild, language, t, video: initialVideo, onBack, onOpenChannel, onOpenVideo, onVideoChange, onVideoLongPress, queueContext, autoplay, initialPosition, onShowQueue, onPrimaryFocusTarget, profileFocusTarget, playerDocked = false, onDockPlayer, onExpandPlayer, onDockedPlayerClosed, phone = false, playerFullscreen = false, onToggleFullscreen, onPlayingChange }: Props) {
+export function WatchScreen({ api, incognito, isChild, language, t, video: initialVideo, onBack, onOpenChannel, onOpenVideo, onVideoChange, onVideoLongPress, queueContext: openedContext, autoplay, initialPosition, onShowQueue, onPrimaryFocusTarget, profileFocusTarget, playerDocked = false, onDockPlayer, onExpandPlayer, onDockedPlayerClosed, phone = false, playerFullscreen = false, onToggleFullscreen, onPlayingChange }: Props) {
   const [preview, setPreview] = useState(initialVideo);
   const { width, height } = useScreenSize();
   const [video, setVideo] = useState(preview);
+  // The queue a video came from, kept when the next one plays in the same player.
+  const [carriedContext, setCarriedContext] = useState<PlaybackQueueContext | null>(null);
+  const queueContext = openedContext ?? carriedContext;
   const [related, setRelated] = useState<Video[]>([]);
   // What the long-press menu changed about a video listed under Up next.
   const [upNextChanges, setUpNextChanges] = useState<Record<string, Video>>({});
@@ -274,7 +277,7 @@ export function WatchScreen({ api, incognito, isChild, language, t, video: initi
     presentation={phone ? "inline" : "modal"} fullscreenActive={playerFullscreen} onToggleFullscreen={phone ? onToggleFullscreen : undefined}
     queueLoading={sequence.loading} settings={settings}
     onSettingsChange={(patch) => setSettings((current) => current ? { ...current, ...patch } : current)}
-    onAdvance={(next) => { requestVersion.current++; setVideo(next); setPreview(next); }}
+    onAdvance={(next) => { requestVersion.current++; setCarriedContext(queueContext ?? video.playback_context ?? sequence.context); setVideo(next); setPreview(next); }}
     onProgress={(played, result) => {
       if (result.saveFailed) setSaveFailed(true);
       if ((!incognito || isChild) && result.duration > 0 && !result.saveFailed) onVideoChange(played);

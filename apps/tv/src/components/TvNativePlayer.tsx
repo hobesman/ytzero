@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createVideoPlayer, VideoView, type VideoPlayer } from "expo-video";
+import { createVideoPlayer, VideoView, type PlayerBuilderOptions, type VideoPlayer } from "expo-video";
 import { ActivityIndicator, AppState, Modal, Platform, Pressable, StyleSheet, Text, View, type ViewProps } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { SafeAreaProvider, SafeAreaView, type Edge } from "react-native-safe-area-context";
@@ -7,7 +7,7 @@ import { speedLabel, speedMemoryTarget, speedOptions } from "../playbackSpeeds";
 import { fastStart, heightLabel, QUALITY_MENU_CHOICES, qualityButtonLabel, qualityChoiceLabel, saveStreamQuality, streamQuality, type StreamQuality } from "../streamQuality";
 import { cappedStreamQuality, lowResource } from "../lowResource";
 import { deviceStore } from "../deviceStore";
-import { forwardBuffer, forwardBufferOptions, NEIGHBOUR_BUFFER_OPTIONS, onForwardBufferChange } from "../forwardBuffer";
+import { BACK_BUFFER_BYTES, BACK_BUFFER_SECONDS, forwardBuffer, forwardBufferOptions, LOW_RESOURCE_BACK_BUFFER_BYTES, NEIGHBOUR_BUFFER_OPTIONS, onForwardBufferChange } from "../forwardBuffer";
 import { sponsorCategories } from "../sponsorBlock";
 import { useSponsorBlock } from "../useSponsorBlock";
 import { useKeepScreenAwake } from "../useKeepScreenAwake";
@@ -32,7 +32,7 @@ import { colors, typography, screenPadding } from "../theme";
 import { TvBackButton } from "./TvBackButton";
 import { TvButton } from "./TvButton";
 import { TvLoadingMark } from "./TvLoadingMark";
-import { dismissPlayer, playPlayer, pausePlayer, seekPlayer, setPlayerMetadata, isPlayerAttached, unloadPlayer } from "../playerControl";
+import { dismissPlayer, playPlayer, pausePlayer, preloadNext, seekPlayer, type CarryOnPlayerOptions, setPlayerMetadata, isPlayerAttached, unloadPlayer } from "../playerControl";
 import { waitForPlayerAttachment } from "../playerAttachment";
 import { reportPlaybackDiagnostic } from "../reportPlaybackDiagnostic";
 import type { PlaybackStage } from "../playbackDiagnostics";
@@ -65,6 +65,12 @@ const presentsNativeFullscreen = Platform.OS === "ios";
 const ownsSpeedControl = Platform.OS === "android";
 const playsInBackground = Platform.OS === "android";
 const canDock = Platform.OS === "android" && !Platform.isTV;
+// Phones play the next video in the same native player, its start loaded ahead. The
+// phone never stops sending audio, so a car on Android Auto stays on it.
+const carriesOn = Platform.OS === "android" && !Platform.isTV;
+/** How long before the end, in seconds of listening, the next video starts loading. */
+const warmNextWithin = 90;
+const phonePlayerOptions: CarryOnPlayerOptions & PlayerBuilderOptions = { backBufferDuration: BACK_BUFFER_SECONDS, bridgeSilence: true };
 // A Modal is a window of its own, whose status and navigation bars the app cannot
 // hide. Android phones in the scaled TV layout cover the app's own window instead,
 // with the bars hidden until a swipe from the edge.
@@ -185,7 +191,7 @@ export function TvNativePlayer(props: Props) {
     return () => miniPlayerSlot(null);
   }, [active, docked, miniPlayerSlot, t]);
   const buffer = useMemo(() => new PlaybackBuffer(api, () => {
-    const player = createVideoPlayer(null);
+    const player = createVideoPlayer(null, carriesOn ? phonePlayerOptions : undefined);
     // Half a second keeps SponsorBlock skips close to each segment's start.
     player.timeUpdateEventInterval = 0.5;
     // Android keeps playing with the screen off or the app in the background,
@@ -201,9 +207,9 @@ export function TvNativePlayer(props: Props) {
   // Only Android offers the quality menu; other players keep the server's choice.
   // Low-resource mode caps it at 360p whatever the menu says.
   () => ownsSpeedControl ? cappedStreamQuality(streamQuality(), lowResource()) : "",
-  (active) => forwardBufferOptions(forwardBuffer(), active), undefined,
+  (active) => forwardBufferOptions(forwardBuffer(), active, !carriesOn ? 0 : lowResource() ? LOW_RESOURCE_BACK_BUFFER_BYTES : BACK_BUFFER_BYTES), undefined,
   // Fast start follows the device setting; the TV app keeps the server's choice.
-  () => ownsSpeedControl && fastStart()), [api]);
+  () => ownsSpeedControl && fastStart(), carriesOn ? preloadNext : undefined), [api]);
   useEffect(() => onForwardBufferChange(() => buffer.refreshBuffers()), [buffer]);
 
   const endTransition = () => {
@@ -318,7 +324,15 @@ export function TvNativePlayer(props: Props) {
   };
   handleFailure.current = (entry, cause) => { if (session.current?.entry === entry) fail(playbackFailure(cause), "load", cause); };
 
-  const advance = async (target: Video) => {
+  // Whether the next video plays in this same player: always in picture in picture, and on
+  // phones once a video ends. Shorts have players of their own; a docked player closes at the end.
+  const staysInPlayer = (current: Video, target: Video, ended: boolean) => {
+    if (leavesIntoPictureInPicture && (pictureInPicture.current || inPictureInPicture())) return true;
+    return carriesOn && ended && !latest.current.docked && current.is_short !== 1 && target.is_short !== 1;
+  };
+
+  // `ended`: the video played to its end, rather than being skipped.
+  const advance = async (target: Video, ended = false) => {
     const current = session.current;
     if (!current || closing.current || switching.current || failure.current || target.video_id === current.entry.video.video_id) return;
     switching.current = true;
@@ -329,9 +343,10 @@ export function TvNativePlayer(props: Props) {
     // native player, so the window shows it: a new VideoView, or a new player in this one,
     // left the window on the last frame of the video before. Android is asked as well as
     // the start and stop events, which the app could miss.
-    const floatingNow = leavesIntoPictureInPicture && (pictureInPicture.current || inPictureInPicture());
-    if (floatingNow) {
-      await buffer.pause();
+    if (staysInPlayer(current.entry.video, target, ended)) {
+      // An ended player is left meaning to play: a pause here would let a car go to its radio.
+      const carryOn = carriesOn && ended;
+      if (!carryOn) await buffer.pause();
       if (!alive.current || closing.current || failure.current || session.current !== current) return;
       if (isChild) {
         try { if ((await api.playbackRestriction()).locked) { fail("playbackRestricted"); return; } }
@@ -342,7 +357,9 @@ export function TvNativePlayer(props: Props) {
       const saving = finish(current);
       const playedVideo = current.entry.video;
       void saving.then((result) => { if (alive.current) latest.current.onProgress(playedVideo, result); });
-      const next = buffer.handOver(current.entry, target);
+      const next = buffer.handOver(current.entry, target, carryOn);
+      // The patched expo-video hides ExoPlayer's controls here; the app's buttons go with them.
+      if (carryOn) { clearTimeout(speedButtonTimer.current); showSpeedButton(false); }
       // begin() waits for the video to be ready, and reports a failure in the full player.
       begin(next);
       latest.current.onAdvance(next.video);
@@ -479,8 +496,6 @@ export function TvNativePlayer(props: Props) {
     const player = active.player;
     setRate(player.playbackRate);
     setTrackHeight(player.videoTrack?.size.height ?? null);
-    // One notification, for the player being watched; Shorts neighbours stay silent.
-    if (playsInBackground) player.showNowPlayingNotification = true;
     const subscriptions = [
       player.addListener("playbackRateChange", ({ playbackRate }) => setRate(playbackRate)),
       player.addListener("videoTrackChange", ({ videoTrack }) => setTrackHeight(videoTrack?.size.height ?? null)),
@@ -489,7 +504,8 @@ export function TvNativePlayer(props: Props) {
         if (!ownsSpeedControl) return;
         // Paused, the buttons stay until a tap hides them; playing again, they hide a few seconds later.
         clearTimeout(speedButtonTimer.current);
-        if (!isPlaying) showSpeedButton(true);
+        // Between two videos in one player they stay hidden, as ExoPlayer's controls do.
+        if (!isPlaying) { if (!switching.current) showSpeedButton(true); }
         else if (speedButtonShown.current) speedButtonTimer.current = setTimeout(() => showSpeedButton(false), speedButtonTimeout);
       }),
       player.addListener("timeUpdate", ({ currentTime }) => {
@@ -503,6 +519,10 @@ export function TvNativePlayer(props: Props) {
         // A reloading source reports 0 before it seeks back.
         if (!(currentTime > 0) && current.position.position > 0) return;
         current.position = { position: currentTime, duration: player.duration };
+        const state = latest.current;
+        const upcoming = state.advanceOnEnd && sleepTimer().kind !== "end" ? state.nextVideo : null;
+        if (upcoming && player.playing && player.duration > 0 && (player.duration - currentTime) / (player.playbackRate || 1) <= warmNextWithin
+          && upcoming.video_id !== active.video.video_id && staysInPlayer(active.video, upcoming, true)) buffer.warm(active, upcoming);
         if (!current.didPlay || !current.tracked || !validPlaybackPosition(current.position)) return;
         localProgress.record(active.video.video_id, current.position, false, current.server);
         const now = Date.now();
@@ -528,15 +548,22 @@ export function TvNativePlayer(props: Props) {
         const stopsHere = sleepTimer().kind === "end";
         if (stopsHere) setSleepTimer("off");
         const next = latest.current.advanceOnEnd && !stopsHere ? latest.current.nextVideo : null;
-        if (next) void advance(next);
+        if (next) void advance(next, true);
         else if (fullscreen.current) void exitPresentation(); else void close();
       }),
     ];
-    return () => {
-      subscriptions.forEach((subscription) => subscription.remove());
-      if (playsInBackground) player.showNowPlayingNotification = false;
-    };
+    return () => subscriptions.forEach((subscription) => subscription.remove());
   }, [active, api, incognito, isChild]);
+
+  // One notification, for the player being watched; Shorts neighbours stay silent. It follows
+  // the player, not the video: taking it down between two videos in one player would end the
+  // foreground service, which Android may not let a background app start again.
+  const activePlayer = active?.player ?? null;
+  useEffect(() => {
+    if (!playsInBackground || !activePlayer) return;
+    activePlayer.showNowPlayingNotification = true;
+    return () => { activePlayer.showNowPlayingNotification = false; };
+  }, [activePlayer]);
 
   useEffect(() => {
     const subscription = subscribePlayerQueue(({ currentId, videoId, action }) => {
@@ -626,6 +653,7 @@ export function TvNativePlayer(props: Props) {
   };
   useSponsorBlock({ api, player: active?.player ?? null, video: active?.video ?? null,
     categories: sponsorCategories(props.settings?.sponsorblock_enabled, props.settings?.sponsorblock_categories),
+    isCurrent: (videoId) => session.current?.entry.video.video_id === videoId,
     record: !incognito, onSkip: (seconds) => showNotice(t("sponsorSkipped").replace("{seconds}", String(Math.max(1, Math.round(seconds))))) });
   const sleep = useSleepTimer(ownsSpeedControl ? active?.player ?? null : null, () => showNotice(t("sleepTimerStopped")));
   // Android draws its own captions over the video, whatever the source; tvOS keeps AVKit's.
@@ -753,6 +781,10 @@ export function TvNativePlayer(props: Props) {
   if (inline && !docked) return <View style={styles.inline}>
     {surface}
     {speedChoice}
+    {/* The next video, not loaded ahead in time, on its way into this player. */}
+    {switchingVideo && !ready && presented && !error && !dismissing ? <View pointerEvents="none" style={styles.inlineLoading}>
+      <ActivityIndicator color={colors.text} size="large" accessibilityLabel={t("preparingPlayback")} />
+    </View> : null}
     {/* A failure mid-video leaves the player presented: show the message and retry over it. */}
     {(!presented || error) && !dismissing ? <View style={styles.inlinePanel}>
       {error ? <>
@@ -816,6 +848,7 @@ const styles = StyleSheet.create({
   skippedNoticeText: { color: colors.text, fontSize: 14, lineHeight: 18, fontWeight: "600" },
   inline: { flex: 1, backgroundColor: colors.black },
   inlinePanel: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", gap: 12, padding: 16, backgroundColor: colors.black },
+  inlineLoading: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
   inlineError: { color: colors.text, fontSize: 14, textAlign: "center" },
   inlineRetry: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.15)" },
   speedButton: { minWidth: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18,

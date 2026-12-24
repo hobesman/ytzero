@@ -1,58 +1,24 @@
-diff --git a/android/src/main/java/expo/modules/video/playbackService/ExpoVideoPlaybackService.kt b/android/src/main/java/expo/modules/video/playbackService/ExpoVideoPlaybackService.kt
-index 54c0ad03443f101cb2b6370d78bad14ad4cfa9ed..687cdbb25357cf6e65b8a6aeeda17d7383a1ba95 100644
---- a/android/src/main/java/expo/modules/video/playbackService/ExpoVideoPlaybackService.kt
-+++ b/android/src/main/java/expo/modules/video/playbackService/ExpoVideoPlaybackService.kt
-@@ -83,6 +83,7 @@ class ExpoVideoPlaybackService : MediaSessionService() {
-         .setId("ExpoVideoPlaybackService_${player.hashCode()}")
-         .setCallback(VideoMediaSessionCallback())
-         .setCustomLayout(ImmutableList.of(seekBackwardButton, seekForwardButton))
-+        .apply { sessionActivity()?.let { setSessionActivity(it) } }
-         .build()
+diff --git a/android/src/main/java/expo/modules/video/VideoModule.kt b/android/src/main/java/expo/modules/video/VideoModule.kt
+index 71b8501..431f512 100644
+--- a/android/src/main/java/expo/modules/video/VideoModule.kt
++++ b/android/src/main/java/expo/modules/video/VideoModule.kt
+@@ -321,6 +321,14 @@ class VideoModule : Module() {
+         replaceImpl(ref, source, promise)
+       }
  
-       // Replace the basic media session with a session connected to our playback service.
-@@ -95,6 +96,13 @@ class ExpoVideoPlaybackService : MediaSessionService() {
-     }
-   }
- 
-+  // YT Zero: tapping the notification brings the app back, as the music notification does.
-+  private fun sessionActivity(): android.app.PendingIntent? {
-+    val launch = packageManager.getLaunchIntentForPackage(packageName) ?: return null
-+    launch.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-+    return android.app.PendingIntent.getActivity(this, 0, launch, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
-+  }
++      // YT Zero: loads the start of the next source from `position` (seconds); null forgets it.
++      // A later replaceAsync with the same uri starts from what was loaded.
++      Function("preloadNext") { ref: VideoPlayer, source: VideoSource?, position: Double ->
++        appContext.mainQueue.launch {
++          ref.preloadNext(source, (position * 1000).toLong())
++        }
++      }
 +
-   fun unregisterPlayer(player: ExoPlayer) {
-     appContext.mainQueue.launch {
-       hidePlayerNotification(player)
-@@ -188,6 +196,7 @@ class ExpoVideoPlaybackService : MediaSessionService() {
-       .setSmallIcon(androidx.media3.session.R.drawable.media3_icon_circular_play)
-       .setContentTitle(contentTitle)
-       .setStyle(MediaStyleNotificationHelper.MediaStyle(session))
-+      .setContentIntent(session.sessionActivity ?: sessionActivity())
-       .build()
- 
-     val notificationId = session.player.hashCode()
-diff --git a/android/src/main/java/expo/modules/video/playbackService/VideoMediaSessionCallback.kt b/android/src/main/java/expo/modules/video/playbackService/VideoMediaSessionCallback.kt
-index 1ca90e0c3dcfc78be3410c3a285e9aaf7987dfbf..e1fb766973b213774af303112befbd8afa0e7675 100644
---- a/android/src/main/java/expo/modules/video/playbackService/VideoMediaSessionCallback.kt
-+++ b/android/src/main/java/expo/modules/video/playbackService/VideoMediaSessionCallback.kt
-@@ -23,6 +23,15 @@ class VideoMediaSessionCallback : MediaSession.Callback {
-           MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
-             .add(Player.COMMAND_SEEK_FORWARD)
-             .add(Player.COMMAND_SEEK_BACK)
-+            // YT Zero: without previous and next, Android puts the back and forward
-+            // 10-second buttons on either side of play/pause. Otherwise "previous" takes
-+            // the back slot and the 10-second buttons land the wrong way round.
-+            .removeAll(
-+              Player.COMMAND_SEEK_TO_PREVIOUS,
-+              Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
-+              Player.COMMAND_SEEK_TO_NEXT,
-+              Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM
-+            )
-             .build()
-         )
-         .setAvailableSessionCommands(
+       Function("seekBy") { ref: VideoPlayer, seekTime: Double ->
+         appContext.mainQueue.launch {
+           val seekPos = ref.player.currentPosition + (seekTime * 1000).toLong()
 diff --git a/android/src/main/java/expo/modules/video/VideoView.kt b/android/src/main/java/expo/modules/video/VideoView.kt
+index 58c8b10..d413c9f 100644
 --- a/android/src/main/java/expo/modules/video/VideoView.kt
 +++ b/android/src/main/java/expo/modules/video/VideoView.kt
 @@ -177,6 +177,11 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
@@ -93,3 +59,546 @@ diff --git a/android/src/main/java/expo/modules/video/VideoView.kt b/android/src
    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
      super.onLayout(changed, l, t, r, b)
      // On every re-layout ExoPlayer resets the timeBar to be enabled.
+diff --git a/android/src/main/java/expo/modules/video/playbackService/ExpoVideoPlaybackService.kt b/android/src/main/java/expo/modules/video/playbackService/ExpoVideoPlaybackService.kt
+index 54c0ad0..21f76e0 100644
+--- a/android/src/main/java/expo/modules/video/playbackService/ExpoVideoPlaybackService.kt
++++ b/android/src/main/java/expo/modules/video/playbackService/ExpoVideoPlaybackService.kt
+@@ -83,6 +83,7 @@ class ExpoVideoPlaybackService : MediaSessionService() {
+         .setId("ExpoVideoPlaybackService_${player.hashCode()}")
+         .setCallback(VideoMediaSessionCallback())
+         .setCustomLayout(ImmutableList.of(seekBackwardButton, seekForwardButton))
++        .apply { sessionActivity()?.let { setSessionActivity(it) } }
+         .build()
+ 
+       // Replace the basic media session with a session connected to our playback service.
+@@ -95,6 +96,13 @@ class ExpoVideoPlaybackService : MediaSessionService() {
+     }
+   }
+ 
++  // YT Zero: tapping the notification brings the app back, as the music notification does.
++  private fun sessionActivity(): android.app.PendingIntent? {
++    val launch = packageManager.getLaunchIntentForPackage(packageName) ?: return null
++    launch.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
++    return android.app.PendingIntent.getActivity(this, 0, launch, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
++  }
++
+   fun unregisterPlayer(player: ExoPlayer) {
+     appContext.mainQueue.launch {
+       hidePlayerNotification(player)
+@@ -188,6 +196,7 @@ class ExpoVideoPlaybackService : MediaSessionService() {
+       .setSmallIcon(androidx.media3.session.R.drawable.media3_icon_circular_play)
+       .setContentTitle(contentTitle)
+       .setStyle(MediaStyleNotificationHelper.MediaStyle(session))
++      .setContentIntent(session.sessionActivity ?: sessionActivity())
+       .build()
+ 
+     val notificationId = session.player.hashCode()
+diff --git a/android/src/main/java/expo/modules/video/playbackService/VideoMediaSessionCallback.kt b/android/src/main/java/expo/modules/video/playbackService/VideoMediaSessionCallback.kt
+index 1ca90e0..e1fb766 100644
+--- a/android/src/main/java/expo/modules/video/playbackService/VideoMediaSessionCallback.kt
++++ b/android/src/main/java/expo/modules/video/playbackService/VideoMediaSessionCallback.kt
+@@ -23,6 +23,15 @@ class VideoMediaSessionCallback : MediaSession.Callback {
+           MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+             .add(Player.COMMAND_SEEK_FORWARD)
+             .add(Player.COMMAND_SEEK_BACK)
++            // YT Zero: without previous and next, Android puts the back and forward
++            // 10-second buttons on either side of play/pause. Otherwise "previous" takes
++            // the back slot and the 10-second buttons land the wrong way round.
++            .removeAll(
++              Player.COMMAND_SEEK_TO_PREVIOUS,
++              Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
++              Player.COMMAND_SEEK_TO_NEXT,
++              Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM
++            )
+             .build()
+         )
+         .setAvailableSessionCommands(
+diff --git a/android/src/main/java/expo/modules/video/player/BackBufferMediaSource.kt b/android/src/main/java/expo/modules/video/player/BackBufferMediaSource.kt
+new file mode 100644
+index 0000000..cfcba39
+--- /dev/null
++++ b/android/src/main/java/expo/modules/video/player/BackBufferMediaSource.kt
+@@ -0,0 +1,81 @@
++package expo.modules.video.player
++
++import androidx.media3.common.C
++import androidx.media3.common.StreamKey
++import androidx.media3.common.util.UnstableApi
++import androidx.media3.exoplayer.analytics.PlayerId
++import androidx.media3.exoplayer.source.MediaPeriod
++import androidx.media3.exoplayer.source.MediaSource
++import androidx.media3.exoplayer.source.WrappingMediaSource
++import androidx.media3.exoplayer.trackselection.ExoTrackSelection
++import androidx.media3.exoplayer.upstream.Allocator
++
++/**
++ * YT Zero: keeps played media for rewinding without starving the media ahead.
++ *
++ * ExoPlayer holds a fixed duration of played media, and counts it towards the same byte
++ * limit as the forward buffer. A high bitrate would fill that limit with played media, and
++ * playback would stall. When the limit is reached and little is buffered ahead, this lets
++ * go of the oldest played media first.
++ */
++@UnstableApi
++internal class BackBufferMediaSource(
++  child: MediaSource,
++  private val loadControl: VideoPlayerLoadControl
++) : WrappingMediaSource(child) {
++  override fun createPeriod(id: MediaSource.MediaPeriodId, allocator: Allocator, startPositionUs: Long): MediaPeriod =
++    BackBufferMediaPeriod(super.createPeriod(id, allocator, startPositionUs), loadControl)
++
++  override fun releasePeriod(mediaPeriod: MediaPeriod) =
++    super.releasePeriod((mediaPeriod as BackBufferMediaPeriod).period)
++}
++
++@UnstableApi
++private class BackBufferMediaPeriod(
++  val period: MediaPeriod,
++  private val loadControl: VideoPlayerLoadControl
++) : MediaPeriod by period {
++  /** How much less than the full back buffer is kept, while memory is short. */
++  private var shedUs = 0L
++
++  override fun prepare(callback: MediaPeriod.Callback, positionUs: Long) {
++    // The player compares the period it is called back with to the one it was given.
++    period.prepare(
++      object : MediaPeriod.Callback {
++        override fun onPrepared(mediaPeriod: MediaPeriod) = callback.onPrepared(this@BackBufferMediaPeriod)
++
++        override fun onContinueLoadingRequested(source: MediaPeriod) =
++          callback.onContinueLoadingRequested(this@BackBufferMediaPeriod)
++      },
++      positionUs
++    )
++  }
++
++  // A Java default method, which Kotlin's delegation leaves out.
++  override fun getStreamKeys(trackSelections: List<ExoTrackSelection>): List<StreamKey> =
++    period.getStreamKeys(trackSelections)
++
++  override fun discardBuffer(positionUs: Long, toKeyframe: Boolean) {
++    val backBufferUs = loadControl.getBackBufferDurationUs(PlayerId.UNSET)
++    // Without `toKeyframe` the player is clearing the whole back buffer itself.
++    if (backBufferUs == 0L || !toKeyframe) {
++      period.discardBuffer(positionUs, toKeyframe)
++      return
++    }
++    val bufferedUs = period.bufferedPositionUs
++    val aheadUs = if (bufferedUs == C.TIME_END_OF_SOURCE) Long.MAX_VALUE else bufferedUs - (positionUs + backBufferUs)
++    // Called on every playback step (about 10 ms apart): room is made within a few steps,
++    // then the back buffer grows again only as playback moves on.
++    shedUs = if (loadControl.needsRoomAhead(aheadUs)) {
++      (shedUs + SHED_STEP_US).coerceAtMost(backBufferUs)
++    } else {
++      (shedUs - REGROW_STEP_US).coerceAtLeast(0)
++    }
++    period.discardBuffer(positionUs + shedUs, true)
++  }
++
++  companion object {
++    private const val SHED_STEP_US = 1_000_000L
++    private const val REGROW_STEP_US = 10_000L
++  }
++}
+diff --git a/android/src/main/java/expo/modules/video/player/SilenceBridge.kt b/android/src/main/java/expo/modules/video/player/SilenceBridge.kt
+new file mode 100644
+index 0000000..a9a1297
+--- /dev/null
++++ b/android/src/main/java/expo/modules/video/player/SilenceBridge.kt
+@@ -0,0 +1,112 @@
++package expo.modules.video.player
++
++import android.media.AudioAttributes
++import android.media.AudioFormat
++import android.media.AudioTrack
++import android.os.Handler
++import android.util.Log
++import androidx.media3.common.Player
++import androidx.media3.common.util.UnstableApi
++import androidx.media3.exoplayer.ExoPlayer
++
++/**
++ * YT Zero: plays silence while the player means to play but has nothing to: between one
++ * video and the next, or while it buffers. Some cars switch to the radio as soon as the
++ * phone stops sending audio.
++ *
++ * Lives on the player's application thread (the main thread).
++ */
++@UnstableApi
++internal class SilenceBridge(private val player: ExoPlayer) : Player.Listener {
++  private val handler = Handler(player.applicationLooper)
++  private var track: AudioTrack? = null
++  private var waiting = false
++  private val start = Runnable { startSilence() }
++  private val giveUp = Runnable { stopSilence() }
++
++  init {
++    player.addListener(this)
++  }
++
++  override fun onEvents(player: Player, events: Player.Events) {
++    val state = player.playbackState
++    val nowWaiting = player.playWhenReady &&
++      player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
++      player.volume > 0f &&
++      (state == Player.STATE_BUFFERING || state == Player.STATE_ENDED)
++    if (nowWaiting == waiting) return
++    waiting = nowWaiting
++    handler.removeCallbacks(start)
++    handler.removeCallbacks(giveUp)
++    if (!nowWaiting) {
++      stopSilence()
++      return
++    }
++    // A seek inside the buffer is over sooner than this.
++    if (state == Player.STATE_ENDED) startSilence() else handler.postDelayed(start, BUFFERING_DELAY_MS)
++    handler.postDelayed(giveUp, MAX_SILENCE_MS)
++  }
++
++  fun release() {
++    player.removeListener(this)
++    handler.removeCallbacks(start)
++    handler.removeCallbacks(giveUp)
++    waiting = false
++    stopSilence()
++  }
++
++  private fun startSilence() {
++    if (track != null) return
++    var created: AudioTrack? = null
++    try {
++      // Half a second of zeros, looped.
++      val frames = SAMPLE_RATE / 2
++      val silence = ShortArray(frames)
++      created = AudioTrack.Builder()
++        .setAudioAttributes(
++          AudioAttributes.Builder()
++            .setUsage(AudioAttributes.USAGE_MEDIA)
++            .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
++            .build()
++        )
++        .setAudioFormat(
++          AudioFormat.Builder()
++            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
++            .setSampleRate(SAMPLE_RATE)
++            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
++            .build()
++        )
++        .setTransferMode(AudioTrack.MODE_STATIC)
++        .setBufferSizeInBytes(frames * 2)
++        .build()
++      created.write(silence, 0, frames)
++      created.setLoopPoints(0, frames, -1)
++      created.play()
++      track = created
++    } catch (e: Exception) {
++      // Silence is a courtesy to the car; playback goes on without it.
++      Log.w("ExpoVideo", "Could not play silence between videos", e)
++      created?.release()
++    }
++  }
++
++  private fun stopSilence() {
++    track?.let {
++      try {
++        it.pause()
++      } catch (e: IllegalStateException) {
++        Log.w("ExpoVideo", "Could not stop silence", e)
++      }
++      it.release()
++    }
++    track = null
++  }
++
++  companion object {
++    private const val SAMPLE_RATE = 48_000
++    private const val BUFFERING_DELAY_MS = 300L
++
++    /** A video that never comes must not hold the car's audio, or the battery, for good. */
++    private const val MAX_SILENCE_MS = 120_000L
++  }
++}
+diff --git a/android/src/main/java/expo/modules/video/player/VideoPlayer.kt b/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
+index 8bae522..b073247 100644
+--- a/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
++++ b/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
+@@ -20,7 +20,9 @@ import androidx.media3.exoplayer.DecoderReuseEvaluation
+ import androidx.media3.exoplayer.DefaultRenderersFactory
+ import androidx.media3.exoplayer.ExoPlayer
+ import androidx.media3.exoplayer.analytics.AnalyticsListener
++import androidx.media3.exoplayer.analytics.PlayerId
+ import androidx.media3.exoplayer.hls.HlsManifest
++import androidx.media3.exoplayer.source.MediaSource
+ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+ import androidx.media3.session.MediaSession
+ import androidx.media3.ui.PlayerView
+@@ -68,7 +70,8 @@ class VideoPlayer(val context: Context, appContext: AppContext, source: VideoSou
+     sendEvent(PlayerEvent.TargetViewChanged(new, old))
+   }
+   var currentVideoView by currentVideoViewRef
+-  val loadControl: VideoPlayerLoadControl = VideoPlayerLoadControl()
++  val loadControl: VideoPlayerLoadControl =
++    VideoPlayerLoadControl(((playerBuilderOptions?.backBufferDuration ?: 0.0) * 1000).toLong())
+   val subtitles: VideoPlayerSubtitles = VideoPlayerSubtitles(this)
+   val audioTracks: VideoPlayerAudioTracks = VideoPlayerAudioTracks(this)
+   val trackSelector = DefaultTrackSelector(context)
+@@ -86,6 +89,10 @@ class VideoPlayer(val context: Context, appContext: AppContext, source: VideoSou
+       }
+     }.build()
+ 
++  // YT Zero: see the classes. Both are used on the main thread.
++  private val silenceBridge = if (playerBuilderOptions?.bridgeSilence == true) SilenceBridge(player) else null
++  private var preload: VideoPlayerPreload? = null
++
+   internal val firstFrameEventGenerator: FirstFrameEventGenerator
+   val serviceConnection = PlaybackServiceConnection(WeakReference(this), appContext)
+   var mediaSession: MediaSession = buildBasicMediaSession(context, player)
+@@ -382,6 +389,9 @@ class VideoPlayer(val context: Context, appContext: AppContext, source: VideoSou
+     // https://github.com/expo/expo/blob/cdf592a7fea56fc01b0149e9b2e5dbd294bcdc4c/packages/expo-modules-core/android/src/main/java/expo/modules/kotlin/AppContext.kt#L277-L279
+     GlobalScope.launch(Dispatchers.Main) {
+       firstFrameEventGenerator.release()
++      silenceBridge?.release()
++      preload?.release()
++      preload = null
+       player.removeListener(playerListener)
+       player.removeAnalyticsListener(analyticsListener)
+       player.release()
+@@ -410,19 +420,40 @@ class VideoPlayer(val context: Context, appContext: AppContext, source: VideoSou
+     currentVideoView = videoView
+   }
+ 
++  /** YT Zero: loads the start of the source that will follow this one; null forgets it. */
++  fun preloadNext(source: VideoSource?, positionMs: Long) {
++    val uri = source?.uri
++    val mediaSource = source?.toMediaSource(context)
++    if (uri == null || mediaSource == null) {
++      preload?.clear()
++      return
++    }
++    val preload = this.preload ?: VideoPlayerPreload(context, player, loadControl, renderersFactory).also { this.preload = it }
++    preload.start(uri, keepingBackBuffer(mediaSource), positionMs)
++  }
++
++  private fun keepingBackBuffer(source: MediaSource): MediaSource =
++    if (loadControl.retainBackBufferFromKeyframe(PlayerId.UNSET)) BackBufferMediaSource(source, loadControl) else source
++
+   fun prepare() {
+     availableVideoTracks = listOf()
+     currentVideoTrack = null
+ 
+     val newSource = uncommittedSource
+-    val mediaSource = newSource?.toMediaSource(context)
++    val carriesOn = player.playbackState == Player.STATE_ENDED && player.playWhenReady
++    val preloaded = preload?.take(newSource?.uri)
++    val mediaSource = preloaded?.source ?: newSource?.toMediaSource(context)?.let(::keepingBackBuffer)
+ 
+     mediaSource?.let {
+-      player.setMediaSource(it)
++      if (preloaded != null) player.setMediaSource(it, preloaded.positionMs) else player.setMediaSource(it)
+       player.prepare()
+       commitedSource = newSource
+       uncommittedSource = null
+       isLoadingNewSource = true
++      // YT Zero: PlayerView shows its controls with no timeout when a video ends, and gives them
++      // one again only if they have finished fading in when the state next changes. A preloaded
++      // video starts sooner than that, and left them on screen until a tap.
++      if (carriesOn) currentVideoView?.playerView?.hideController()
+     } ?: run {
+       player.clearMediaItems()
+       player.prepare()
+diff --git a/android/src/main/java/expo/modules/video/player/VideoPlayerLoadControl.kt b/android/src/main/java/expo/modules/video/player/VideoPlayerLoadControl.kt
+index 4ffe72b..d11ba46 100644
+--- a/android/src/main/java/expo/modules/video/player/VideoPlayerLoadControl.kt
++++ b/android/src/main/java/expo/modules/video/player/VideoPlayerLoadControl.kt
+@@ -3,10 +3,52 @@ package expo.modules.video.player
+ import androidx.media3.common.C
+ import androidx.media3.common.util.UnstableApi
+ import androidx.media3.common.util.Util
++import androidx.media3.exoplayer.LoadControl
++import androidx.media3.exoplayer.analytics.PlayerId
++import androidx.media3.exoplayer.source.TrackGroupArray
++import androidx.media3.exoplayer.trackselection.ExoTrackSelection
+ import expo.modules.video.records.BufferOptions
+ 
+ @UnstableApi
+-class VideoPlayerLoadControl : DefaultLoadControl() {
++class VideoPlayerLoadControl(backBufferDurationMs: Long = 0) : DefaultLoadControl() {
++  init {
++    // YT Zero: ExoPlayer reads this once, when the player is built.
++    backBufferDurationUs = Util.msToUs(backBufferDurationMs)
++  }
++
++  // Rewinding within the back buffer needs the keyframe before the position.
++  override fun retainBackBufferFromKeyframe(playerId: PlayerId): Boolean = backBufferDurationUs > 0
++
++  /** Whether the byte limit is reached with `aheadUs` buffered ahead, less than playback should have. */
++  internal fun needsRoomAhead(aheadUs: Long): Boolean =
++    aheadUs < minOf(maxBufferUs, MIN_AHEAD_US) && allocatedBytes() >= calculateTotalTargetBufferBytes()
++
++  private fun allocatedBytes() = getAllocator(PlayerId.UNSET).totalBytesAllocated
++
++  // YT Zero: the next video's preload (VideoPlayerPreload) has a small allowance of its own,
++  // kept apart from the players' loading states, which add up to the byte limit.
++  override fun onPrepared(playerId: PlayerId) {
++    if (playerId != PlayerId.PRELOAD) super.onPrepared(playerId)
++  }
++
++  override fun onTracksSelected(
++    parameters: LoadControl.Parameters,
++    trackGroups: TrackGroupArray,
++    trackSelections: Array<out ExoTrackSelection?>
++  ) {
++    if (parameters.playerId != PlayerId.PRELOAD) super.onTracksSelected(parameters, trackGroups, trackSelections)
++  }
++
++  override fun onReleased(playerId: PlayerId) {
++    if (playerId != PlayerId.PRELOAD) super.onReleased(playerId)
++  }
++
++  override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
++    if (parameters.playerId != PlayerId.PRELOAD) return super.shouldContinueLoading(parameters)
++    return parameters.bufferedDurationUs < PRELOAD_DURATION_US &&
++      allocatedBytes() < calculateTotalTargetBufferBytes() + PRELOAD_BYTES
++  }
++
+   private var targetBufferMs: Long
+     get() = maxBufferUs / 1000
+     set(value) {
+@@ -54,4 +96,13 @@ class VideoPlayerLoadControl : DefaultLoadControl() {
+ 
+     updateAllocator()
+   }
++
++  companion object {
++    /** Played media is let go before the buffer ahead falls below this (or below its own target). */
++    private const val MIN_AHEAD_US = 30_000_000L
++
++    /** How much of the next video is loaded early. */
++    internal const val PRELOAD_DURATION_US = 10_000_000L
++    private const val PRELOAD_BYTES = 8 * 1024 * 1024
++  }
+ }
+diff --git a/android/src/main/java/expo/modules/video/player/VideoPlayerPreload.kt b/android/src/main/java/expo/modules/video/player/VideoPlayerPreload.kt
+new file mode 100644
+index 0000000..27db0f8
+--- /dev/null
++++ b/android/src/main/java/expo/modules/video/player/VideoPlayerPreload.kt
+@@ -0,0 +1,103 @@
++package expo.modules.video.player
++
++import android.content.Context
++import android.net.Uri
++import android.os.Handler
++import android.os.Looper
++import androidx.media3.common.util.UnstableApi
++import androidx.media3.common.util.Util
++import androidx.media3.exoplayer.DefaultRendererCapabilitiesList
++import androidx.media3.exoplayer.ExoPlayer
++import androidx.media3.exoplayer.RenderersFactory
++import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
++import androidx.media3.exoplayer.source.MediaSource
++import androidx.media3.exoplayer.source.preload.PreloadException
++import androidx.media3.exoplayer.source.preload.PreloadMediaSource
++import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
++import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
++
++/**
++ * YT Zero: loads the start of the next video while the current one still plays, so the
++ * same player can go on to it without waiting for the network.
++ *
++ * Used on the main thread; Media3 does the loading on the player's playback thread.
++ */
++@UnstableApi
++internal class VideoPlayerPreload(
++  context: Context,
++  private val player: ExoPlayer,
++  private val loadControl: VideoPlayerLoadControl,
++  renderersFactory: RenderersFactory
++) {
++  class Preloaded(val uri: Uri, val positionMs: Long, val source: PreloadMediaSource)
++
++  private val main = Handler(Looper.getMainLooper())
++
++  // The same bandwidth meter ExoPlayer.Builder uses by default.
++  private val bandwidthMeter = DefaultBandwidthMeter.getSingletonInstance(context)
++  private val capabilities = DefaultRendererCapabilitiesList.Factory(renderersFactory).createRendererCapabilitiesList()
++  private val trackSelector = DefaultTrackSelector(context).apply { init({ }, bandwidthMeter) }
++
++  private var pending: Preloaded? = null
++
++  /** The preloaded source the player took over; Media3 holds on to it until it is let go. */
++  private var playing: Preloaded? = null
++
++  private val control = object : PreloadMediaSource.PreloadControl {
++    override fun onSourcePrepared(mediaSource: PreloadMediaSource) = true
++
++    override fun onTracksSelected(mediaSource: PreloadMediaSource) = true
++
++    override fun onContinueLoadingRequested(mediaSource: PreloadMediaSource, bufferedDurationUs: Long) =
++      bufferedDurationUs < VideoPlayerLoadControl.PRELOAD_DURATION_US
++
++    override fun onUsedByPlayer(mediaSource: PreloadMediaSource) = Unit
++
++    override fun onPreloadError(error: PreloadException, mediaSource: PreloadMediaSource) {
++      // Forget it: the video then loads the ordinary way when its turn comes.
++      main.post { if (pending?.source === mediaSource) clear() }
++    }
++  }
++
++  private val factory = PreloadMediaSource.Factory(
++    DefaultMediaSourceFactory(context),
++    control,
++    trackSelector,
++    bandwidthMeter,
++    capabilities.rendererCapabilities,
++    loadControl,
++    player.playbackLooper
++  )
++
++  fun start(uri: Uri, source: MediaSource, positionMs: Long) {
++    clear()
++    trackSelector.setParameters(player.trackSelectionParameters)
++    val preloaded = Preloaded(uri, positionMs, factory.createMediaSource(source))
++    pending = preloaded
++    preloaded.source.preload(Util.msToUs(positionMs))
++  }
++
++  /** The preloaded source for `uri`, now the player's, or null. Call before every change of source. */
++  fun take(uri: Uri?): Preloaded? {
++    // From here the player alone decides when the source it is leaving is released.
++    playing?.source?.releasePreloadMediaSource()
++    playing = pending?.takeIf { uri != null && it.uri == uri }
++    if (playing != null) pending = null
++    return playing
++  }
++
++  fun clear() {
++    pending?.source?.releasePreloadMediaSource()
++    pending = null
++  }
++
++  /** Call before releasing the player, whose playback thread this uses. */
++  fun release() {
++    clear()
++    take(null)
++    Handler(player.playbackLooper).post {
++      capabilities.release()
++      trackSelector.release()
++    }
++  }
++}
+diff --git a/android/src/main/java/expo/modules/video/records/PlayerBuilderOptions.kt b/android/src/main/java/expo/modules/video/records/PlayerBuilderOptions.kt
+index b1e6eee..b124797 100644
+--- a/android/src/main/java/expo/modules/video/records/PlayerBuilderOptions.kt
++++ b/android/src/main/java/expo/modules/video/records/PlayerBuilderOptions.kt
+@@ -11,5 +11,9 @@ import expo.modules.kotlin.types.OptimizedRecord
+ @OptimizedRecord
+ class PlayerBuilderOptions(
+   @Field var seekBackwardIncrement: Duration? = null,
+-  @Field var seekForwardIncrement: Duration? = null
++  @Field var seekForwardIncrement: Duration? = null,
++  // YT Zero: seconds of played media kept for rewinding.
++  @Field var backBufferDuration: Double? = null,
++  // YT Zero: play silence while waiting for media (see SilenceBridge).
++  @Field var bridgeSilence: Boolean = false
+ ) : Record, Serializable

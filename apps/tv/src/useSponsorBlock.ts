@@ -11,13 +11,17 @@ type Options = {
   categories: string[] | null;
   /** Count skips in Pulse (not in incognito). */
   record: boolean;
+  /** Whether the player is still on this video: one player can go on to the next before this hook hears of it. */
+  isCurrent: (videoId: string) => boolean;
   onSkip: (seconds: number) => void;
 };
 
 /** Skips the profile's SponsorBlock segments in the playing video, as the web player does. */
-export function useSponsorBlock({ api, player, video, categories, record, onSkip }: Options): void {
+export function useSponsorBlock({ api, player, video, categories, record, isCurrent, onSkip }: Options): void {
   const onSkipRef = useRef(onSkip);
   onSkipRef.current = onSkip;
+  const isCurrentRef = useRef(isCurrent);
+  isCurrentRef.current = isCurrent;
   const videoId = video?.video_id ?? null;
   const live = video?.live_status === "live";
   const categoryKey = categories?.join(",") ?? "";
@@ -27,7 +31,7 @@ export function useSponsorBlock({ api, player, video, categories, record, onSkip
     const recorded = new Set<string>();
     let segments: SponsorSegment[] = [];
     const check = (position: number) => {
-      if (!player.playing) return;
+      if (!player.playing || !isCurrentRef.current(videoId)) return;
       const segment = segmentAt(segments, position);
       if (!segment) return;
       const skipped = segment.segment[1] - position;

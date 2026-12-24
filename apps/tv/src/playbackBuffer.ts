@@ -1,4 +1,4 @@
-import type { BufferOptions, VideoPlayer } from "expo-video";
+import type { BufferOptions, VideoPlayer, VideoSource } from "expo-video";
 import type { YtZeroApi } from "./api";
 import { resumePosition } from "./playback";
 import { playableSpeed } from "./playbackSpeeds";
@@ -78,6 +78,16 @@ const RECONNECT_DELAYS = [1000, 2000, 3000, 5000];
 const MAX_RECOVERIES = 3;
 /** Playing this long after a reload shows the stream is healthy again. */
 const RECOVERY_SETTLE_MS = 60_000;
+/** A next video's ticket still missing after this long is asked for again (see `warm`). */
+const WARM_RETRY_MS = 20_000;
+
+/** The video that follows the playing one, its start loaded ahead into the same native player. */
+type WarmVideo = {
+  id: string; player: VideoPlayer; position: number; quality: string;
+  controller: AbortController; askedAt: number; ticket: PlaybackTicket | null; validUntil: number; failed: boolean;
+};
+/** Loads the start of a source into a player while it plays another; null forgets it. */
+export type PreloadNext = (player: VideoPlayer, source: Exclude<VideoSource, string | number | null> | null, position: number) => void;
 
 /** Memory-only native players. Preparing a neighbour never records a play. */
 export class PlaybackBuffer {
@@ -107,7 +117,12 @@ export class PlaybackBuffer {
      * change pauses until the new stream plays.
      */
     private fastStart: () => boolean = () => false,
+    /** Android phones: loads the next video's start ahead of time (see `warm`). */
+    private preloadNext?: PreloadNext,
   ) {}
+  private warmed: WarmVideo | null = null;
+  /** Entries that took over a playing player and carry on without a pause (see `handOver`). */
+  private carriedOn = new WeakSet<BufferedPlayback>();
   private appliedBuffers = new WeakMap<VideoPlayer, string>();
 
   private applyBuffer(entry: BufferedPlayback, active: boolean) {
@@ -120,14 +135,73 @@ export class PlaybackBuffer {
     entry.player.bufferOptions = options;
   }
 
-  prepare(video: Video, position = resumePosition(video.watch_position, video.watch_duration, video.watched), adopted?: VideoPlayer): BufferedPlayback {
+  private sourceFor(video: Video, authorization: PlaybackTicket) {
+    return { ...this.api.playbackSource(authorization), useCaching: false, metadata: { title: video.title, artist: video.channel_title } };
+  }
+
+  /**
+   * Gets `video` ready to follow `from` in the same native player: its ticket, then
+   * the start of its stream. Safe to call on every time update, which is what makes
+   * it work with the screen off, when Android stops the app's timers: a request
+   * still unanswered then is asked again.
+   */
+  warm(from: BufferedPlayback, video: Video) {
+    if (!this.preloadNext || video.live_status === "live" || this.activeEntry !== from) return;
+    const current = this.warmed;
+    const quality = this.quality();
+    if (current && current.id === video.video_id && current.player === from.player && current.quality === quality) {
+      if (current.failed) return;
+      if (current.ticket ? this.now() < current.validUntil - ticketMargin : this.now() - current.askedAt < WARM_RETRY_MS) return;
+    }
+    this.dropWarm();
+    const warm: WarmVideo = {
+      id: video.video_id, player: from.player, position: resumePosition(video.watch_position, video.watch_duration, video.watched), quality,
+      controller: new AbortController(), askedAt: this.now(), ticket: null, validUntil: 0, failed: false,
+    };
+    this.warmed = warm;
+    const prefer = quality === "fast" ? "progressive" as const : undefined;
+    void this.api.playbackTicket(video.video_id, warm.controller.signal, prefer, prefer ? undefined : quality).then((authorization) => {
+      if (this.warmed !== warm) { void this.api.releasePlaybackTicket(video.video_id, authorization.ticket).catch(() => {}); return; }
+      warm.ticket = authorization;
+      warm.validUntil = this.now() + authorization.expires_in * 1000;
+      this.preloadNext?.(warm.player, this.sourceFor(video, authorization), warm.position);
+    }).catch(() => {
+      // It loads the ordinary way when its turn comes, and reports a failure then.
+      warm.failed = true;
+    });
+  }
+
+  private dropWarm() {
+    const warm = this.warmed;
+    if (!warm) return;
+    this.warmed = null;
+    warm.controller.abort();
+    if (!warm.ticket) return;
+    this.preloadNext?.(warm.player, null, 0);
+    void this.api.releasePlaybackTicket(warm.id, warm.ticket.ticket).catch(() => {});
+  }
+
+  /** The warmed-up ticket for `video` in `player`, if it can still be used. */
+  private takeWarm(video: Video, player: VideoPlayer): { ticket: PlaybackTicket; position: number } | undefined {
+    const warm = this.warmed;
+    if (warm?.ticket && warm.id === video.video_id && warm.player === player && warm.quality === this.quality() && this.now() < warm.validUntil - ticketMargin) {
+      this.warmed = null;
+      return { ticket: warm.ticket, position: warm.position };
+    }
+    this.dropWarm();
+    return undefined;
+  }
+
+  prepare(video: Video, position = resumePosition(video.watch_position, video.watch_duration, video.watched), adopted?: VideoPlayer,
+    takeover: { ticket?: PlaybackTicket; carryOn?: boolean } = {}): BufferedPlayback {
     const live = video.live_status === "live";
     if (live) position = 0;
     const existing = this.entries.get(video.video_id);
     if (existing && !existing.error && !adopted) return existing;
     existing?.dispose();
     const player = adopted ?? this.createPlayer();
-    player.muted = true;
+    // Carrying on, the player keeps meaning to play, unmuted: a car must not see it stop.
+    if (!takeover.carryOn) player.muted = true;
     const controller = new AbortController();
     let disposed = false;
     let loaded = false;
@@ -136,13 +210,13 @@ export class PlaybackBuffer {
     let sourceUri = "";
     let fellBack = false;
     // After a fallback or reload the viewer is already watching: keep playing.
-    let resume = false;
+    let resume = takeover.carryOn === true;
     // The ticket preference of the source loaded now, reused to reload the same stream.
     let preference: "progressive" | undefined;
     // Became ready once: a later failure interrupts a video the viewer is watching.
     let started = false;
     // Whether the viewer last had it playing; a stall is not a pause.
-    let wantsPlay = false;
+    let wantsPlay = takeover.carryOn === true;
     let lastStatus = "idle";
     let lastTime = 0;
     let recoveries = 0;
@@ -276,7 +350,9 @@ export class PlaybackBuffer {
         if (!live && (!Number.isFinite(duration) || duration <= 0)) { fail(new Error("Invalid playback duration")); return; }
         void (async () => {
           try {
-            if (position > 0) await this.seek(player, Math.min(position, Math.max(0, duration - 1)));
+            // A stream loaded ahead already starts there; seeking again would only interrupt it.
+            const inPlace = takeover.ticket !== undefined && ticket === takeover.ticket && Math.abs(player.currentTime - position) < 2;
+            if (position > 0 && !inPlace) await this.seek(player, Math.min(position, Math.max(0, duration - 1)));
             if (disposed || entry.error) return;
             if (video.channel_caption_mode === "off") player.subtitleTrack = null;
             else if (video.channel_caption_language) {
@@ -419,7 +495,7 @@ export class PlaybackBuffer {
         bridged = authorization.bridge === true;
         ticketValidUntil = this.now() + authorization.expires_in * 1000;
         renewalFailed = false;
-        const source = this.api.playbackSource(authorization);
+        const source = this.sourceFor(video, authorization);
         sourceUri = source.uri;
         clearTimeout(timeout);
         timeout = setTimeout(() => fail(new Error("Native source timed out")), 60_000);
@@ -451,7 +527,7 @@ export class PlaybackBuffer {
           });
         };
         renewTimer = setInterval(renew, Math.max(10_000, authorization.expires_in * 1000 / 3));
-        await player.replaceAsync({ ...source, useCaching: false, metadata: { title: video.title, artist: video.channel_title } });
+        await player.replaceAsync(source);
         if (!disposed) { playable = player.status === "readyToPlay"; checkReady(); }
         // Playing the stopgap: fetch the chosen stream now and switch once it is ready.
         if (bridged && !disposed && switching === "none") startSwitch(undefined, false);
@@ -518,7 +594,13 @@ export class PlaybackBuffer {
       const prefer = !live && this.quality() === "fast" ? "progressive" : undefined;
       return loadSource(prefer, !live && !prefer && this.fastStart() && position <= BRIDGE_MAX_START_SECONDS);
     };
-    loading = firstSource();
+    if (takeover.carryOn) {
+      this.activeEntry = entry;
+      this.carriedOn.add(entry);
+      this.applyInitialRate(entry);
+    }
+    if (takeover.ticket && this.quality() === "fast") preference = "progressive";
+    loading = takeover.ticket ? install(takeover.ticket).catch((error) => fail(error)) : firstSource();
     return entry;
   }
 
@@ -533,17 +615,34 @@ export class PlaybackBuffer {
    * showing: in picture in picture the floating window stays tied to that player
    * (see TvNativePlayer's `advance`). `from` stops, and its ticket is released
    * once the new video is ready or has failed.
+   *
+   * With `carryOn`, for a video that ended by itself, the player is never paused or
+   * muted: the next video starts as soon as it can, before the app has drawn
+   * anything, and the media session and audio focus stay as they are. A start
+   * loaded ahead by `warm` is used either way.
    */
-  handOver(from: BufferedPlayback, video: Video): BufferedPlayback {
+  handOver(from: BufferedPlayback, video: Video, carryOn = false): BufferedPlayback {
+    const warm = this.takeWarm(video, from.player);
     const releaseTicket = from.surrender();
-    const next = this.prepare(video, undefined, from.player);
+    const next = this.prepare(video, warm?.position, from.player, { ticket: warm?.ticket, carryOn });
     void next.ready.catch(() => {}).finally(releaseTicket);
     return next;
+  }
+
+  private applyInitialRate(entry: BufferedPlayback) {
+    const initial = this.initialRates.get(entry);
+    if (initial === undefined) return;
+    // expo-video's Apple setter writes AVPlayer.rate, which starts playback: call
+    // this only for the selected player, muted or already meant to play.
+    entry.player.playbackRate = initial ?? playableSpeed(this.defaultSpeed()) ?? 1;
+    this.initialRates.delete(entry);
   }
 
   /** Only the player attached to the visible view may acquire audio ownership. */
   async play(entry: BufferedPlayback): Promise<boolean> {
     const version = ++this.playbackVersion;
+    // It is playing already, or the viewer paused it in the meantime: leave it be.
+    if (this.carriedOn.delete(entry) && this.activeEntry === entry && !entry.error) return true;
     this.activeEntry = null;
     await Promise.all([...this.entries.values()].map((item) => this.silence(item.player)));
     const current = () => version === this.playbackVersion && this.entries.get(entry.video.video_id) === entry && !entry.error;
@@ -552,14 +651,7 @@ export class PlaybackBuffer {
     // The playing video buffers as far ahead as this device asks; neighbours keep the short buffer.
     for (const item of this.entries.values()) this.applyBuffer(item, item === entry);
     try {
-      const initial = this.initialRates.get(entry);
-      if (initial !== undefined) {
-        const speed = initial ?? playableSpeed(this.defaultSpeed()) ?? 1;
-        // expo-video's Apple setter writes AVPlayer.rate, which starts playback.
-        // Apply it only here, while the selected player is still muted.
-        entry.player.playbackRate = speed;
-        this.initialRates.delete(entry);
-      }
+      this.applyInitialRate(entry);
       await this.control.play(entry.player);
       if (current()) { entry.player.muted = false; return true; }
     } catch (error) {
@@ -605,5 +697,5 @@ export class PlaybackBuffer {
     };
   }
 
-  dispose() { this.playbackVersion++; this.activeEntry = null; this.protectedIds.clear(); this.retain([]); }
+  dispose() { this.dropWarm(); this.playbackVersion++; this.activeEntry = null; this.protectedIds.clear(); this.retain([]); }
 }
