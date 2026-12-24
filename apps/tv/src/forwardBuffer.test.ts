@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  FORWARD_BUFFER_KEY, FORWARD_BUFFER_PRESETS, forwardBuffer, forwardBufferLabel, forwardBufferOptions, loadForwardBuffer,
+  BACK_BUFFER_BYTES, FORWARD_BUFFER_KEY, FORWARD_BUFFER_PRESETS, forwardBuffer, forwardBufferLabel, forwardBufferOptions, loadForwardBuffer,
   MAX_FORWARD_BUFFER, MAX_FORWARD_BUFFER_BYTES, NEIGHBOUR_BUFFER_OPTIONS, onForwardBufferChange, parseForwardBuffer, saveForwardBuffer,
 } from "./forwardBuffer";
 import { translator } from "./i18n";
@@ -49,6 +49,15 @@ describe("forward buffer", () => {
     const longest = forwardBufferOptions(MAX_FORWARD_BUFFER, true);
     expect(longest.preferredForwardBufferDuration).toBe(MAX_FORWARD_BUFFER);
     expect(longest.maxBufferBytes).toBe(MAX_FORWARD_BUFFER_BYTES);
+  });
+
+  test("a back buffer adds its own room for the playing video only, within the limit", () => {
+    expect(forwardBufferOptions(5, false, BACK_BUFFER_BYTES)).toBe(NEIGHBOUR_BUFFER_OPTIONS);
+    const standard = forwardBufferOptions(5, true, BACK_BUFFER_BYTES);
+    expect(standard.preferredForwardBufferDuration).toBe(5);
+    expect(standard.maxBufferBytes).toBe(NEIGHBOUR_BUFFER_OPTIONS.maxBufferBytes! + BACK_BUFFER_BYTES);
+    expect(forwardBufferOptions(30, true, BACK_BUFFER_BYTES).maxBufferBytes).toBe(forwardBufferOptions(30, true).maxBufferBytes! + BACK_BUFFER_BYTES);
+    expect(forwardBufferOptions(MAX_FORWARD_BUFFER, true, BACK_BUFFER_BYTES).maxBufferBytes).toBe(MAX_FORWARD_BUFFER_BYTES);
   });
 
   test("every choice is translated in every language, and custom values keep their number", () => {

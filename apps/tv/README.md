@@ -135,6 +135,16 @@ The native gesture recognizers require rebuilding the development client.
 The implementation uses Apple's [remote gesture recognizers](https://developer.apple.com/library/archive/documentation/General/Conceptual/AppleTV_PG/DetectingButtonPressesandGestures.html)
 and [transport-bar visibility delegate](https://developer.apple.com/documentation/avkit/avplayerviewcontrollerdelegate/playerviewcontroller(_:willtransitiontovisibilityoftransportbar:with:)).
 
+On Android phones the player keeps the last 60 seconds played, so rewinding that
+far keeps what is loaded ahead; at a high bitrate it lets go of the oldest part
+first. In the last 90 seconds of a video, the next one's ticket and first seconds
+load into the same native player, which goes on to it when the video ends without
+pausing, muting or giving up its media session and audio focus. While the player
+waits for media it plays silence (for up to two minutes), because some cars on
+Android Auto switch to the radio when the phone stops sending audio. The native
+side is in `patches/expo-video@57.0.3.patch`: `BackBufferMediaSource`,
+`VideoPlayerPreload` and `SilenceBridge`.
+
 The in-memory session queue supports adding, removing, reordering and clearing
 up to 100 videos. It is available from the top bar, video details, long-press
 actions and AVKit's native transport controls. An explicit queue plays in its

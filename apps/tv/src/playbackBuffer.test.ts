@@ -1080,3 +1080,129 @@ describe("handing a player over to the next video", () => {
     } finally { h.pool.dispose(); await flush(); }
   });
 });
+
+describe("carrying on to the next video", () => {
+  const regular = (id: string, extra: Partial<Video> = {}) => ({ ...video(id), is_short: 0, ...extra }) as Video;
+  function carrying(quality: () => string = () => "") {
+    const h = harness();
+    const preloads: Array<{ uri: string | null; position: number }> = [];
+    const asked: Array<{ id: string; prefer?: string; signal?: AbortSignal }> = [];
+    const clock = { now: 1_000_000 };
+    const answer = { value: async (id: string): Promise<PlaybackTicket> => ({ ...ticket(id), expires_in: 900 }) };
+    const api = { ...h.api, playbackTicket: async (id: string, signal?: AbortSignal, prefer?: "progressive") => { asked.push({ id, prefer, signal }); return answer.value(id); } };
+    const pool = new PlaybackBuffer(api, () => { const player = new FakePlayer(); h.players.push(player); return player as unknown as VideoPlayer; },
+      async (player, seconds) => { player.currentTime = seconds; }, (entry) => h.failures.push(entry.video.video_id), undefined, h.control, () => "1.25", quality, undefined, () => clock.now, undefined,
+      (_player, source, position) => { preloads.push({ uri: source?.uri as string ?? null, position }); });
+    const start = async () => {
+      const first = pool.prepare(regular("first"));
+      await first.ready;
+      await pool.play(first);
+      return first;
+    };
+    return { ...h, pool, preloads, asked, clock, answer, start };
+  }
+
+  test("the next video's ticket and start are fetched once while the current one plays on", async () => {
+    const h = carrying();
+    try {
+      const first = await h.start();
+      for (let i = 0; i < 5; i++) { h.pool.warm(first, regular("next", { watch_position: 40, watch_duration: 600 })); await flush(); }
+      expect(h.asked.map((item) => item.id)).toEqual(["first", "next"]);
+      expect(h.preloads).toEqual([{ uri: "http://test.local/media/next", position: 40 }]);
+      expect(h.players.length).toBe(1);
+      expect(h.players[0]!.playing).toBe(true);
+      expect((h.players[0]!.source as { uri: string }).uri).toBe("http://test.local/media/first");
+    } finally { h.pool.dispose(); await flush(); }
+  });
+
+  test("the player goes on without a pause or a mute, using the ticket it already has", async () => {
+    const h = carrying();
+    try {
+      const first = await h.start();
+      h.pool.warm(first, regular("next"));
+      await flush();
+      const player = h.players[0]!;
+      let pauses = 0; const pause = player.pause.bind(player); player.pause = () => { pauses++; pause(); };
+      let mutes = 0; let muted = false;
+      Object.defineProperty(player, "muted", { get: () => muted, set: (value: boolean) => { if (value) mutes++; muted = value; } });
+      const next = h.pool.handOver(first, regular("next"), true);
+      await next.ready;
+      await flush();
+      // Playing before the screen asks for it, at the profile's speed.
+      expect(player.playing).toBe(true);
+      expect(player.playbackRate).toBe(1.25);
+      expect(await h.pool.play(next)).toBe(true);
+      expect(pauses).toBe(0);
+      expect(mutes).toBe(0);
+      expect(h.asked.map((item) => item.id)).toEqual(["first", "next"]);
+      expect(h.released).toEqual(["first"]);
+    } finally { h.pool.dispose(); await flush(); }
+    expect(h.released).toEqual(["first", "next"]);
+  });
+
+  test("a pause while the next video starts is kept", async () => {
+    const h = carrying();
+    try {
+      const first = await h.start();
+      h.players[0]!.autoReady = false;
+      const next = h.pool.handOver(first, regular("next"), true);
+      await flush();
+      next.hold();
+      h.players[0]!.becomeReady();
+      await next.ready;
+      await h.pool.play(next);
+      expect(h.players[0]!.playing).toBe(false);
+    } finally { h.pool.dispose(); await flush(); }
+  });
+
+  test("a different next video, or a lapsed ticket, replaces what was loaded ahead", async () => {
+    const h = carrying();
+    try {
+      const first = await h.start();
+      h.pool.warm(first, regular("a")); await flush();
+      h.pool.warm(first, regular("b")); await flush();
+      expect(h.released).toEqual(["a"]);
+      expect(h.preloads.map((item) => item.uri)).toEqual(["http://test.local/media/a", null, "http://test.local/media/b"]);
+      h.clock.now += 20 * 60_000;
+      const next = h.pool.handOver(first, regular("b"), true);
+      await next.ready;
+      await flush();
+      expect(h.asked.map((item) => item.id)).toEqual(["first", "a", "b", "b"]);
+      expect(h.players[0]!.playing).toBe(true);
+    } finally { h.pool.dispose(); await flush(); }
+  });
+
+  test("a request that hangs is asked again; one that fails leaves the video to load in its turn", async () => {
+    const h = carrying();
+    try {
+      const first = await h.start();
+      h.answer.value = () => new Promise<PlaybackTicket>(() => {});
+      h.pool.warm(first, regular("next"));
+      h.clock.now += 10_000; h.pool.warm(first, regular("next"));
+      expect(h.asked.length).toBe(2);
+      h.answer.value = async () => { throw new Error("offline"); };
+      h.clock.now += 11_000; h.pool.warm(first, regular("next")); await flush();
+      expect(h.asked.length).toBe(3);
+      expect(h.asked[1]!.signal!.aborted).toBe(true);
+      h.pool.warm(first, regular("next"));
+      expect(h.asked.length).toBe(3);
+      expect(h.failures).toEqual([]);
+      h.answer.value = async (id) => ticket(id);
+      const next = h.pool.handOver(first, regular("next"), true);
+      await next.ready;
+      await flush();
+      expect(h.players[0]!.playing).toBe(true);
+    } finally { h.pool.dispose(); await flush(); }
+  });
+
+  test("the \"fast\" quality warms the progressive stream, and closing releases what was never played", async () => {
+    const h = carrying(() => "fast");
+    try {
+      const first = await h.start();
+      h.pool.warm(first, regular("next")); await flush();
+      expect(h.asked[1]!.prefer).toBe("progressive");
+    } finally { h.pool.dispose(); await flush(); }
+    expect(h.released.sort()).toEqual(["first", "next"]);
+    expect(h.preloads.at(-1)!.uri).toBe(null);
+  });
+});

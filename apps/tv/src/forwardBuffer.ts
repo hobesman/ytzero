@@ -26,6 +26,20 @@ export const NEIGHBOUR_BUFFER_OPTIONS: BufferOptions = { preferredForwardBufferD
 const BYTES_PER_SECOND = 640 * 1024;
 export const MAX_FORWARD_BUFFER_BYTES = 96 * 1024 * 1024;
 
+/**
+ * Seconds of played video Android phones keep, so rewinding that far plays at
+ * once and keeps what is loaded ahead. Fixed when a player is made.
+ */
+export const BACK_BUFFER_SECONDS = 60;
+/**
+ * The memory the back buffer adds to the playing video's limit, which covers
+ * both directions. When a high bitrate needs more, the player lets go of the
+ * oldest played video first (BackBufferMediaSource in the expo-video patch).
+ */
+export const BACK_BUFFER_BYTES = BACK_BUFFER_SECONDS * BYTES_PER_SECOND;
+/** The same in low-resource mode, whose 360p stream needs far less. */
+export const LOW_RESOURCE_BACK_BUFFER_BYTES = 12 * 1024 * 1024;
+
 type Store = { getItemAsync(key: string): Promise<string | null>; setItemAsync(key: string, value: string): Promise<void> };
 
 export const isForwardBuffer = (seconds: unknown): seconds is number =>
@@ -60,12 +74,16 @@ export async function saveForwardBuffer(store: Store, value: number): Promise<vo
   await store.setItemAsync(FORWARD_BUFFER_KEY, String(value));
 }
 
-/** The native buffer options for a player: the chosen buffer while it plays, the short one otherwise. */
-export function forwardBufferOptions(seconds: number, active: boolean): BufferOptions {
-  if (!active || seconds <= STANDARD_FORWARD_BUFFER) return NEIGHBOUR_BUFFER_OPTIONS;
+/**
+ * The native buffer options for a player: the chosen buffer while it plays, the
+ * short one otherwise. `backBytes` is the room its back buffer needs, if it keeps one.
+ */
+export function forwardBufferOptions(seconds: number, active: boolean, backBytes = 0): BufferOptions {
+  if (!active || (seconds <= STANDARD_FORWARD_BUFFER && !backBytes)) return NEIGHBOUR_BUFFER_OPTIONS;
+  const forwardBytes = seconds <= STANDARD_FORWARD_BUFFER ? 0 : seconds * BYTES_PER_SECOND;
   return {
     preferredForwardBufferDuration: seconds,
-    maxBufferBytes: Math.min(MAX_FORWARD_BUFFER_BYTES, Math.max(NEIGHBOUR_BUFFER_OPTIONS.maxBufferBytes ?? 0, seconds * BYTES_PER_SECOND)),
+    maxBufferBytes: Math.min(MAX_FORWARD_BUFFER_BYTES, Math.max(NEIGHBOUR_BUFFER_OPTIONS.maxBufferBytes ?? 0, forwardBytes) + backBytes),
   };
 }
 
