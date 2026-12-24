@@ -319,7 +319,7 @@ index 0000000..a9a1297
 +  }
 +}
 diff --git a/android/src/main/java/expo/modules/video/player/VideoPlayer.kt b/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
-index 8bae522..1214efb 100644
+index 8bae522..b073247 100644
 --- a/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
 +++ b/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
 @@ -20,7 +20,9 @@ import androidx.media3.exoplayer.DecoderReuseEvaluation
@@ -363,7 +363,7 @@ index 8bae522..1214efb 100644
        player.removeListener(playerListener)
        player.removeAnalyticsListener(analyticsListener)
        player.release()
-@@ -410,15 +420,31 @@ class VideoPlayer(val context: Context, appContext: AppContext, source: VideoSou
+@@ -410,19 +420,40 @@ class VideoPlayer(val context: Context, appContext: AppContext, source: VideoSou
      currentVideoView = videoView
    }
  
@@ -388,6 +388,7 @@ index 8bae522..1214efb 100644
  
      val newSource = uncommittedSource
 -    val mediaSource = newSource?.toMediaSource(context)
++    val carriesOn = player.playbackState == Player.STATE_ENDED && player.playWhenReady
 +    val preloaded = preload?.take(newSource?.uri)
 +    val mediaSource = preloaded?.source ?: newSource?.toMediaSource(context)?.let(::keepingBackBuffer)
  
@@ -397,6 +398,14 @@ index 8bae522..1214efb 100644
        player.prepare()
        commitedSource = newSource
        uncommittedSource = null
+       isLoadingNewSource = true
++      // YT Zero: PlayerView shows its controls with no timeout when a video ends, and gives them
++      // one again only if they have finished fading in when the state next changes. A preloaded
++      // video starts sooner than that, and left them on screen until a tap.
++      if (carriesOn) currentVideoView?.playerView?.hideController()
+     } ?: run {
+       player.clearMediaItems()
+       player.prepare()
 diff --git a/android/src/main/java/expo/modules/video/player/VideoPlayerLoadControl.kt b/android/src/main/java/expo/modules/video/player/VideoPlayerLoadControl.kt
 index 4ffe72b..d11ba46 100644
 --- a/android/src/main/java/expo/modules/video/player/VideoPlayerLoadControl.kt

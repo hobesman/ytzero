@@ -358,6 +358,8 @@ export function TvNativePlayer(props: Props) {
       const playedVideo = current.entry.video;
       void saving.then((result) => { if (alive.current) latest.current.onProgress(playedVideo, result); });
       const next = buffer.handOver(current.entry, target, carryOn);
+      // The patched expo-video hides ExoPlayer's controls here; the app's buttons go with them.
+      if (carryOn) { clearTimeout(speedButtonTimer.current); showSpeedButton(false); }
       // begin() waits for the video to be ready, and reports a failure in the full player.
       begin(next);
       latest.current.onAdvance(next.video);
@@ -502,7 +504,8 @@ export function TvNativePlayer(props: Props) {
         if (!ownsSpeedControl) return;
         // Paused, the buttons stay until a tap hides them; playing again, they hide a few seconds later.
         clearTimeout(speedButtonTimer.current);
-        if (!isPlaying) showSpeedButton(true);
+        // Between two videos in one player they stay hidden, as ExoPlayer's controls do.
+        if (!isPlaying) { if (!switching.current) showSpeedButton(true); }
         else if (speedButtonShown.current) speedButtonTimer.current = setTimeout(() => showSpeedButton(false), speedButtonTimeout);
       }),
       player.addListener("timeUpdate", ({ currentTime }) => {
