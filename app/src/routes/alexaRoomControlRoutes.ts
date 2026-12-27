@@ -23,6 +23,8 @@ import { registerAlexaPlexApiRoutes, type PlexBrowseClient } from "./alexaPlexAp
 import type { AlexaRoomBooks } from "../alexa/alexaRoomBooks";
 import type { AlexaRoomHistory } from "../alexa/alexaRoomHistory";
 import { registerAlexaRoomHistoryRoutes } from "./alexaRoomHistoryRoutes";
+import { registerAlexaRoomVideoQueueRoutes, type AlexaRoomVideoQueueDependencies } from "./alexaRoomVideoQueueRoutes";
+import { createAlexaVideoQueue } from "../alexa/alexaVideoQueue";
 
 type ApiEnvironment = { Variables: { userId: number } };
 type ApiContext = Context<ApiEnvironment>;
@@ -47,6 +49,8 @@ export interface AlexaRoomControlDependencies {
   roomBooks?: AlexaRoomBooks;
   /** Plex for the Hoban Plex tab. */
   plex?: () => PlexBrowseClient | { disabled: string };
+  /** The rooms' video queues, and how they look up and import a video. */
+  videoQueue?: Pick<AlexaRoomVideoQueueDependencies, "queue" | "findVideo" | "importVideo" | "playlist">;
   /** Each room's recent plays. */
   roomHistory?: AlexaRoomHistory;
   /** The song the music skill chose to follow each stream; see alexaNextPicks.ts. */
@@ -121,6 +125,7 @@ export function registerAlexaRoomControlRoutes(api: Hono<ApiEnvironment>, depend
   const knownSongs = dependencies.knownSongs ?? defaultKnownSongs;
   const videoLookup = dependencies.videoLookup ?? defaultVideoLookup;
   const nextPicks = dependencies.nextPicks ?? alexaNextPicks;
+  const videoQueue = dependencies.videoQueue?.queue ?? createAlexaVideoQueue();
 
   const roomParam = (context: ApiContext) => normalizeRoomName(context.req.param("room"));
   const body = async (context: ApiContext) => await context.req.json().catch(() => null) as Record<string, unknown> | null;
@@ -301,7 +306,10 @@ export function registerAlexaRoomControlRoutes(api: Hono<ApiEnvironment>, depend
     if (typeof ready === "string") return context.json({ error: ready }, 503);
     const userId = currentUserId(context);
     try {
-      return context.json(await playRoomVideo(ready, videoLookup(userId), userId, room, request));
+      const started = await playRoomVideo(ready, videoLookup(userId), userId, room, request);
+      // Playing something now replaces the queue, as with music.
+      await videoQueue.clear(userId, room);
+      return context.json(started);
     } catch (error) {
       return failure(context, error);
     }
@@ -326,6 +334,7 @@ export function registerAlexaRoomControlRoutes(api: Hono<ApiEnvironment>, depend
     currentUserId, rooms, settings, now, controls, audiobookshelf: dependencies.audiobookshelf, roomBooks: dependencies.roomBooks,
   });
   registerAlexaPlexApiRoutes(api, { currentUserId, controls, plex: dependencies.plex });
+  registerAlexaRoomVideoQueueRoutes(api, { ...dependencies.videoQueue, queue: videoQueue, currentUserId, rooms, settings, now, controls, videoLookup });
   registerAlexaRoomHistoryRoutes(api, { currentUserId, rooms, settings, history: dependencies.roomHistory });
 }
 

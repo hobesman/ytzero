@@ -812,6 +812,25 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
       { kind: "sql", statement: "CREATE TABLE IF NOT EXISTS ai_chat_messages (conversation_id TEXT NOT NULL REFERENCES ai_chat_conversations(id) ON DELETE CASCADE, position INTEGER NOT NULL, role TEXT NOT NULL CHECK (role IN ('user', 'assistant')), content TEXT NOT NULL DEFAULT '', images_json TEXT NOT NULL DEFAULT '[]', model TEXT, created_at TEXT NOT NULL, PRIMARY KEY (conversation_id, position))" },
     ],
   },
+  {
+    version: 129,
+    name: "alexa-room-video-queues",
+    schemaHashes: {
+      "app/src/schema.sql": "cf2cc11b4a97a1ddfa26c59a70fe85d4def98829258b64228d591b0ee77e25ca",
+      "app/src/channelPostsSchema.sql": "70a7df33bf373524cf6cd0687e46d7987a7cd90a2619fd9586d12d6f940d45a5",
+      "app/src/tubeArchivistSchema.sql": "31e77b7af023276f38d1075b0a5a2197fef150513f010b90bab5909971871056",
+      "app/src/musicSchema.sql": "bd6ec87c97c08a627c413c0dc7c198c084ced480e6ef411dbd235013be16c507",
+      "app/src/publicShareSchema.sql": "607906c8adae087f6105876c76848ef1afebf180259cabee84ff2ddf203af1ae",
+      "app/src/alexaSchema.sql": "594bc705cbd00676278406e2c953de23953290c57e711224922680094cfbcea6",
+      "app/src/aiChatSchema.sql": "43897d509669764ca723af3ccd0d67308293d0149733ea44177aabea86a329f3",
+    },
+    sqlite: [
+      { kind: "sql", statement: "CREATE TABLE IF NOT EXISTS alexa_room_video_queues (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, room_key TEXT NOT NULL, video_ids TEXT NOT NULL DEFAULT '', saved_at TEXT NOT NULL, PRIMARY KEY (user_id, room_key))" },
+    ],
+    postgres: [
+      { kind: "sql", statement: "CREATE TABLE IF NOT EXISTS alexa_room_video_queues (user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, room_key TEXT NOT NULL, video_ids TEXT NOT NULL DEFAULT '', saved_at TEXT NOT NULL, PRIMARY KEY (user_id, room_key))" },
+    ],
+  },
 ];
 
 function quoteIdentifier(identifier: string): string {

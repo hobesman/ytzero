@@ -95,6 +95,17 @@ CREATE TABLE IF NOT EXISTS alexa_room_queues (
   PRIMARY KEY (user_id, room_key)
 );
 
+-- The videos waiting after the one a room's Echo plays: their 11-character
+-- IDs, run together, in order. A video leaves the list when it starts.
+-- Transient: replaced when something else is asked for.
+CREATE TABLE IF NOT EXISTS alexa_room_video_queues (
+  user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  room_key  TEXT NOT NULL,
+  video_ids TEXT NOT NULL DEFAULT '',
+  saved_at  TEXT NOT NULL,
+  PRIMARY KEY (user_id, room_key)
+);
+
 -- What "ask hoban books to play my book" plays in a room: a book from the
 -- user's Audiobookshelf, saved from a tablet, from a chosen chapter or time
 -- (start_seconds) or, when NULL, from the book's saved place. Transient:

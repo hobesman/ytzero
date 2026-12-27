@@ -9,6 +9,7 @@ import {
   bestMatch, CHANNEL_MATCH_MIN, channelScore, fromSplits, isoDurationSeconds, TITLE_MATCH_MIN, titleScore,
 } from "./alexaVideoMatch";
 import { decodeShuffleToken, encodeShuffleToken, pickRandomVideo, shuffleAfter, type VideoShuffle } from "./alexaVideoShuffle";
+import { decodeVideoQueueToken, encodeVideoQueueToken } from "./alexaVideoQueue";
 import { withoutStreamStart } from "./alexaStreamTokens";
 import {
   decodePlaylistToken, encodePlaylistToken, playlistNeighbour, playlistStart, type AlexaVideoPlaylist, type VideoPlaylistPlace,
@@ -18,8 +19,9 @@ import {
  * The video skill: "play <title> from <channel>" plays one video's audio.
  * The channel is matched against the channels the profile follows, then the
  * title against that channel's videos; anything else falls back to a YouTube
- * search. A video plays once and stops, unless the channel is shuffled or a
- * playlist plays, and listening counts as watching.
+ * search. A video plays once and stops, unless the channel is shuffled, a
+ * playlist plays or videos wait in the room's queue, and listening counts as
+ * watching.
  */
 export interface AlexaVideoSkillDependencies {
   followedChannels: (userId: number) => Promise<AlexaChannel[]>;
@@ -53,6 +55,14 @@ export interface AlexaVideoSkillDependencies {
    * Alexa heard are the ones it typed; used once. See alexaRoomVideoPicks.
    */
   roomPick?: (userId: number, deviceId: string, heard: string, kind: RoomVideoPickKind) => Promise<string | null>;
+  /** The videos waiting in this Echo's room (see alexaVideoQueue). Left out, there is no queue. */
+  roomQueue?: {
+    list: (userId: number, deviceId: string) => Promise<string[]>;
+    remove: (userId: number, deviceId: string, videoId: string) => Promise<void>;
+    clear: (userId: number, deviceId: string) => Promise<void>;
+    /** Has the Echo ask for a video that was queued too late to follow the last one by itself. */
+    start: (userId: number, deviceId: string, videoId: string) => Promise<void>;
+  };
   /** Playing a YouTube playlist in order. Left out, asking for a playlist says it isn't available. */
   playlists?: {
     /** Its videos in the profile's order for it, importing it if YT Zero doesn't have it; null when there's no such playlist. */
@@ -82,14 +92,15 @@ const UNSUPPORTED_INTENTS = new Set([
 export const encodeVideoToken = (videoId: string) => TOKEN_PREFIX + videoId;
 export function decodeVideoToken(given: unknown): string | null {
   const token = typeof given === "string" ? withoutStreamStart(given) : given;
-  const queued = decodeShuffleToken(token) ?? decodePlaylistToken(token);
+  const queued = decodeVideoQueueToken(token) ?? decodeShuffleToken(token) ?? decodePlaylistToken(token);
   if (queued) return queued.videoId;
   if (typeof token !== "string" || !token.startsWith(TOKEN_PREFIX)) return null;
   const videoId = token.slice(TOKEN_PREFIX.length);
   return VIDEO_ID.test(videoId) ? videoId : null;
 }
 
-type Found = { video: AlexaVideo; shuffle?: VideoShuffle; playlist?: { place: VideoPlaylistPlace; title: string } } | { message: string };
+/** `picked`: a room's screen asked for it, not a voice. */
+type Found = { video: AlexaVideo; picked?: boolean; shuffle?: VideoShuffle; playlist?: { place: VideoPlaylistPlace; title: string } } | { message: string };
 /** What plays after (or before) the video in a token: the next video and its token, or why there's none. */
 type Queued = { video: AlexaVideo; token: string } | { end: string } | null;
 
@@ -102,6 +113,8 @@ const channelPhrase = (spoken: string) => spoken.replace(/^(the\s+)?channel\s+/i
 export function createAlexaVideoSkill(dependencies: AlexaVideoSkillDependencies) {
   // Tokens whose start was already recorded, so a pause and resume is one watch.
   const started = new Set<string>();
+  // Streams Alexa was told nothing follows: a video queued since has to be started.
+  const ending = new Set<string>();
   const dialog = dependencies.channels ? createChannelDialog(dependencies.channels) : null;
 
   /** The channel of the video Alexa is playing (or paused on). */
@@ -148,7 +161,7 @@ export function createAlexaVideoSkill(dependencies: AlexaVideoSkillDependencies)
       return null;
     }
     const video = await dependencies.findVideo(userId, videoId);
-    return video ? { video } : null;
+    return video ? { video, picked: true } : null;
   }
 
   /** The followed channel the room's screen asked for the latest from or a shuffle of, rather than the one whose name sounds closest. */
@@ -182,7 +195,7 @@ export function createAlexaVideoSkill(dependencies: AlexaVideoSkillDependencies)
     if (!channel) return { message: `You don't follow a channel called ${name}.` };
     const video = pickRandomVideo(await dependencies.channelVideos(userId, channel.channelId), []);
     if (!video) return { message: `I couldn't find a video from ${channel.title}.` };
-    return { video, ...(shuffle ? { shuffle: { channelId: channel.channelId, videoId: video.videoId, played: [] } } : {}) };
+    return { video, picked: Boolean(picked), ...(shuffle ? { shuffle: { channelId: channel.channelId, videoId: video.videoId, played: [] } } : {}) };
   }
 
   /** The next shuffled video after the one in `state`, or null. */
@@ -206,11 +219,31 @@ export function createAlexaVideoSkill(dependencies: AlexaVideoSkillDependencies)
     if (!playlist) return { message: `I couldn't find a playlist called ${name}.` };
     const video = playlistStart(playlist.videos);
     if (!video) return { message: `Nothing in the playlist ${playlist.title} can be played right now.` };
-    return { video, playlist: { place: { playlistId: playlist.playlistId, videoId: video.videoId }, title: playlist.title } };
+    return { video, picked: Boolean(picked), playlist: { place: { playlistId: playlist.playlistId, videoId: video.videoId }, title: playlist.title } };
   }
 
-  /** The video after (`step` 1) or before (-1) the one in a shuffle or playlist token. */
-  async function queued(userId: number, token: string | undefined, step: 1 | -1): Promise<Queued> {
+  /** The first video waiting in the room's queue that can play; ones that can't are dropped. */
+  async function firstWaiting(userId: number, deviceId: string | undefined, playing: string | null): Promise<AlexaVideo | null> {
+    const queue = dependencies.roomQueue;
+    if (!queue || !deviceId) return null;
+    for (const videoId of await queue.list(userId, deviceId)) {
+      const video = videoId === playing ? null : await dependencies.findVideo(userId, videoId);
+      if (video?.playable) return video;
+      await queue.remove(userId, deviceId, videoId);
+    }
+    return null;
+  }
+
+  /** The video after (`step` 1) or before (-1) the one in a token: the room's queue first, then its shuffle or playlist. */
+  async function queued(userId: number, given: string | undefined, step: 1 | -1, deviceId: string | undefined): Promise<Queued> {
+    const waiting = decodeVideoQueueToken(given);
+    if (waiting && step === -1) return null;
+    const token = waiting ? waiting.after ?? undefined : given;
+    if (step === 1) {
+      const video = await firstWaiting(userId, deviceId, decodeVideoToken(given));
+      const after = decodeShuffleToken(token) || decodePlaylistToken(token) ? withoutStreamStart(token!) : null;
+      if (video) return { video, token: encodeVideoQueueToken({ videoId: video.videoId, after }) };
+    }
     const shuffle = decodeShuffleToken(token);
     if (shuffle && step === 1) {
       const next = await nextShuffled(userId, shuffle);
@@ -234,7 +267,7 @@ export function createAlexaVideoSkill(dependencies: AlexaVideoSkillDependencies)
     const channel = picked ?? await matchedChannel(userId, spoken);
     if (!channel) return { message: `You don't follow a channel called ${spoken}.` };
     const video = (await dependencies.channelVideos(userId, channel.channelId)).find((item) => item.playable && !item.isShort);
-    return video ? { video } : { message: `I couldn't find a recent video from ${channel.title}.` };
+    return video ? { video, picked: Boolean(picked) } : { message: `I couldn't find a recent video from ${channel.title}.` };
   }
 
   async function play(userId: number, video: AlexaVideo, offsetSeconds: number, speech?: string | null, queue: { token?: string; previousToken?: string } = {}): Promise<AlexaResponse> {
@@ -251,10 +284,12 @@ export function createAlexaVideoSkill(dependencies: AlexaVideoSkillDependencies)
     return speech === undefined ? silent([directive]) : playResponse(speech, directive);
   }
 
-  async function start(userId: number, found: Found): Promise<AlexaResponse> {
+  async function start(userId: number, found: Found, deviceId: string | undefined): Promise<AlexaResponse> {
     if ("message" in found) return speak(found.message, ASK);
     const { video } = found;
     if (!video.playable) return speak(`${video.title} can't be played as audio right now.`);
+    // Asking for something new replaces the queue, as with music. A screen's own request has seen to that already.
+    if (!found.picked && deviceId) await dependencies.roomQueue?.clear(userId, deviceId);
     const intro = found.shuffle
       ? `Shuffling ${video.channelTitle}, starting with ${video.title}.`
       : found.playlist
@@ -276,9 +311,9 @@ export function createAlexaVideoSkill(dependencies: AlexaVideoSkillDependencies)
     return video && player?.token ? { video, offset: Math.max(0, Math.floor((player.offsetInMilliseconds ?? 0) / 1000)), token: player.token } : null;
   }
 
-  /** Next, in a shuffle (another random video from the channel) or a playlist (its next video). */
-  async function skipShuffled(userId: number, token: string | undefined, speech: boolean): Promise<AlexaResponse> {
-    const next = await queued(userId, token, 1);
+  /** Next: the first video in the room's queue, else in a shuffle (another random video from the channel) or a playlist (its next video). */
+  async function skipToNext(userId: number, envelope: AlexaEnvelope, speech: boolean): Promise<AlexaResponse> {
+    const next = await queued(userId, envelope.context?.AudioPlayer?.token, 1, envelopeDeviceId(envelope));
     if (!next) return speech ? speak("There's nothing queued after this video.") : silent();
     if ("end" in next) return speech ? speak(next.end) : silent([stopDirective]);
     return play(userId, next.video, next.video.resumeAt ?? 0, undefined, { token: next.token });
@@ -320,7 +355,7 @@ export function createAlexaVideoSkill(dependencies: AlexaVideoSkillDependencies)
 
   /** Previous, in a shuffle or a playlist: the video before this one, from its start. Otherwise this video starts over. */
   async function previous(userId: number, envelope: AlexaEnvelope, speech: boolean): Promise<AlexaResponse> {
-    const before = await queued(userId, envelope.context?.AudioPlayer?.token, -1);
+    const before = await queued(userId, envelope.context?.AudioPlayer?.token, -1, envelopeDeviceId(envelope));
     if (!before || "end" in before) return seek(userId, envelope, "start", speech);
     return play(userId, before.video, 0, undefined, { token: before.token });
   }
@@ -333,8 +368,10 @@ export function createAlexaVideoSkill(dependencies: AlexaVideoSkillDependencies)
     const token = envelope.request?.token;
     const videoId = decodeVideoToken(token);
     if (!videoId || !token) return silent();
+    const deviceId = envelopeDeviceId(envelope);
     const position = Math.max(0, Math.round((Number(envelope.request?.offsetInMilliseconds) || 0) / 1000));
     if (type === "AudioPlayer.PlaybackStarted") {
+      if (deviceId) await dependencies.roomQueue?.remove(userId, deviceId, videoId);
       if (!started.has(token)) {
         started.add(token);
         while (started.size > STARTED_LIMIT) started.delete(started.values().next().value!);
@@ -354,10 +391,20 @@ export function createAlexaVideoSkill(dependencies: AlexaVideoSkillDependencies)
         await dependencies.recordProgress(userId, videoId, position, video.duration);
       } else {
         await dependencies.recordFinished(userId, videoId);
+        // Queued after Alexa had asked what comes next, so nothing follows by itself.
+        const late = ending.has(token) ? await firstWaiting(userId, deviceId, videoId) : null;
+        if (late && deviceId) {
+          void dependencies.roomQueue!.start(userId, deviceId, late.videoId)
+            .catch((error) => log.warn("alexa.late_video_not_started", { videoId: late.videoId, error: error instanceof Error ? error.message : String(error) }));
+        }
       }
+      ending.delete(token);
     } else if (type === "AudioPlayer.PlaybackNearlyFinished") {
-      const next = await queued(userId, token, 1);
+      const next = await queued(userId, token, 1, deviceId);
+      ending.delete(token);
       if (next && !("end" in next)) return play(userId, next.video, next.video.resumeAt ?? 0, undefined, { token: next.token, previousToken: token });
+      ending.add(token);
+      while (ending.size > STARTED_LIMIT) ending.delete(ending.values().next().value!);
     } else if (type === "AudioPlayer.PlaybackFailed") {
       log.warn("alexa.playback_failed", { skill: "video", error: envelope.request?.error?.type, message: envelope.request?.error?.message });
     }
@@ -366,19 +413,20 @@ export function createAlexaVideoSkill(dependencies: AlexaVideoSkillDependencies)
 
   async function intent(userId: number, envelope: AlexaEnvelope): Promise<AlexaResponse> {
     const name = envelope.request?.intent?.name ?? "";
+    const deviceId = envelopeDeviceId(envelope);
     const query = envelope.request?.intent?.slots?.query?.value?.trim().slice(0, 200) ?? "";
     if (name === "PlayVideoIntent") {
       if (!query) return speak(ASK, HELP);
-      return start(userId, await pickedVideo(userId, envelope, query) ?? await findVideo(userId, query));
+      return start(userId, await pickedVideo(userId, envelope, query) ?? await findVideo(userId, query), deviceId);
     }
-    if (name === "PlayPlaylistIntent") return query ? start(userId, await findPlaylist(userId, envelope, query)) : speak("Which playlist?", ASK);
+    if (name === "PlayPlaylistIntent") return query ? start(userId, await findPlaylist(userId, envelope, query), deviceId) : speak("Which playlist?", ASK);
     if (name === "PlayLatestIntent") {
-      return query ? start(userId, await latestFrom(userId, query, await pickedChannel(userId, envelope, query, "latest"))) : speak("Which channel?", ASK);
+      return query ? start(userId, await latestFrom(userId, query, await pickedChannel(userId, envelope, query, "latest")), deviceId) : speak("Which channel?", ASK);
     }
     if (name === "ShuffleChannelIntent" || name === "RandomVideoIntent") {
       const shuffle = name === "ShuffleChannelIntent";
       const picked = shuffle && query ? await pickedChannel(userId, envelope, query, "shuffle") : null;
-      return query ? start(userId, await randomFrom(userId, query, shuffle, picked)) : speak("Which channel?", ASK);
+      return query ? start(userId, await randomFrom(userId, query, shuffle, picked), deviceId) : speak("Which channel?", ASK);
     }
     const channelAnswer = await channelIntent(userId, envelope, name, query);
     if (channelAnswer) return channelAnswer;
@@ -393,14 +441,14 @@ export function createAlexaVideoSkill(dependencies: AlexaVideoSkillDependencies)
     if (STOP_INTENTS.has(name)) return silent([stopDirective]);
     if (name === "AMAZON.ResumeIntent") return seek(userId, envelope, "same", true);
     if (name === "AMAZON.StartOverIntent") return seek(userId, envelope, "start", true);
-    if (name === "AMAZON.NextIntent") return skipShuffled(userId, envelope.context?.AudioPlayer?.token, true);
+    if (name === "AMAZON.NextIntent") return skipToNext(userId, envelope, true);
     if (UNSUPPORTED_INTENTS.has(name)) return speak("Sorry, YT Zero can't do that yet.");
     return speak(HELP, ASK);
   }
 
   async function controller(userId: number, envelope: AlexaEnvelope, type: string): Promise<AlexaResponse> {
     if (type === "PlaybackController.PauseCommandIssued") return silent([stopDirective]);
-    if (type === "PlaybackController.NextCommandIssued") return skipShuffled(userId, envelope.context?.AudioPlayer?.token, false);
+    if (type === "PlaybackController.NextCommandIssued") return skipToNext(userId, envelope, false);
     if (type === "PlaybackController.PreviousCommandIssued") return previous(userId, envelope, false);
     if (type === "PlaybackController.PlayCommandIssued") return seek(userId, envelope, "same", false);
     return silent();

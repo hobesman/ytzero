@@ -15,6 +15,10 @@ import { createAlexaRoomSettings, type AlexaRoomSettings } from "../alexa/alexaR
 import { alexaNextPicks } from "../alexa/alexaNextPicks";
 import type { AlexaQueueSource } from "../alexa/alexaQueue";
 import { decodeVideoToken } from "../alexa/alexaVideoSkill";
+import { createAlexaVideoQueue } from "../alexa/alexaVideoQueue";
+import { playRoomVideo } from "../alexa/alexaRoomVideo";
+import { alexaInvocations } from "../alexa/homeAssistant";
+import { defaultHomeAssistant } from "./alexaRoomControlRoutes";
 import { createAlexaSignatureVerifier, type AlexaSignatureVerifier } from "../alexa/alexaSignature";
 import { createAlexaSkill, envelopeSkillId, type AlexaEnvelope, type AlexaSkillDependencies } from "../alexa/alexaSkill";
 import {
@@ -152,6 +156,7 @@ export function createAlexaRouter(dependencies: AlexaRouteDependencies = {}): Ho
     }),
   };
   const roomSettings = dependencies.roomSettings ?? createAlexaRoomSettings();
+  const videoQueue = createAlexaVideoQueue();
   // The music skill sees its own device ID, so the room comes from its pairing.
   const queues: AlexaQueueSource = {
     forDevice: async (userId, deviceId) => {
@@ -221,6 +226,25 @@ export function createAlexaRouter(dependencies: AlexaRouteDependencies = {}): Ho
         followed: followedPlaylists,
         search: async (userId, query) => (await (await import("../youtube")).searchYouTube(query, userId)).playlists,
       },
+      roomQueue: given.roomQueue ?? (() => {
+        const inRoom = async <T>(userId: number, deviceId: string, run: (room: string) => Promise<T>, none: T): Promise<T> => {
+          const room = await tracking.rooms.room(userId, "video", deviceId);
+          return room ? run(room) : none;
+        };
+        return {
+          list: (userId, deviceId) => inRoom<string[]>(userId, deviceId, (room) => videoQueue.list(userId, room), []),
+          remove: (userId, deviceId, videoId) => inRoom(userId, deviceId, async (room) => { await videoQueue.remove(userId, room, videoId); }, undefined),
+          clear: (userId, deviceId) => inRoom(userId, deviceId, (room) => videoQueue.clear(userId, room), undefined),
+          start: (userId, deviceId, videoId) => inRoom(userId, deviceId, async (room) => {
+            const homeAssistant = defaultHomeAssistant();
+            if ("disabled" in homeAssistant) return;
+            await playRoomVideo({
+              homeAssistant, invocations: alexaInvocations(), rooms: tracking.rooms, settings: roomSettings, now,
+              skills: { music: false, video: true, books: false, movies: false },
+            }, { video: (id) => alexaVideo(userId, id), followed: () => followedChannels(userId) }, userId, room, { kind: "video", videoId });
+          }, undefined),
+        };
+      })(),
       roomPick: given.roomPick ?? (async (userId, deviceId, heard, kind) => {
         const room = await tracking.rooms.room(userId, "video", deviceId);
         return room ? roomVideoPicks.take(userId, room, heard, kind) : null;
