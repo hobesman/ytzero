@@ -66,6 +66,8 @@ export type AlexaRoom = {
   room: string;
   nowPlaying: RoomNowPlaying | null;
   pending: RoomPendingPlay | null;
+  /** Chosen songs passed over in the last few minutes because YouTube wouldn't provide them. Absent from a server too old to say. */
+  skipped?: { videoId: string; title: string; artist: string }[];
   homeAssistant: RoomHomeAssistant | null;
   current: RoomCurrent | null;
   devices: RoomDevice[];

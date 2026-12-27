@@ -162,8 +162,8 @@ export function createAlexaRouter(dependencies: AlexaRouteDependencies = {}): Ho
   };
   let audioDependencies: ReturnType<typeof defaultMusicAudio> | null = null;
   const audioService = dependencies.audio ?? (() => audioDependencies ??= defaultMusicAudio());
-  const prepare = (userId: number, videoId: string) => {
-    audioService()
+  const prepare = (userId: number, videoId: string): Promise<void> => {
+    return audioService()
       .then(async ({ audio, ytdlpAvailable }) => { if (await ytdlpAvailable()) await audio.prepare(userId, videoId); })
       .catch(() => {});
   };

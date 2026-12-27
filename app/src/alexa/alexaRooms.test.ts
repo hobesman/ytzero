@@ -175,6 +175,7 @@ describe("alexa rooms end to end", () => {
     registerAlexaRoomRoutes(api, {
       currentUserId: (context) => context.get("userId"), rooms, roomSettings, isChild: async () => false, now: () => clock,
       control: { homeAssistant: () => ({ disabled: "not in this test" }) },
+      skippedSongs: { recent: (userId, deviceId) => userId === 1 && deviceId === OFFICE ? [{ videoId: id(9), title: "Gone", artist: "Band" }] : [] },
     });
   });
 
@@ -210,6 +211,8 @@ describe("alexa rooms end to end", () => {
     expect(kitchen.nowPlaying).toMatchObject({ skill: "music", videoId: id(1), state: "paused", offsetMs: 60_000, positionMs: 60_000 });
     expect(office.nowPlaying).toMatchObject({ skill: "music", videoId: id(2), state: "playing", positionMs: 65_000 });
     expect(kitchen.nowPlaying).not.toHaveProperty("token");
+    expect(kitchen.skipped).toEqual([]);
+    expect(office.skipped).toEqual([{ videoId: id(9), title: "Gone", artist: "Band" }]);
     expect(view.unpaired).toEqual([]);
   });
 

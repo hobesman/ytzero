@@ -10,6 +10,7 @@ import {
 } from "./alexaPlayback";
 import { createAlexaNextPicks, type AlexaNextPick, type AlexaNextPicks } from "./alexaNextPicks";
 import { nextInQueue, startRoomQueue, type AlexaQueueSource } from "./alexaQueue";
+import { alexaSkippedSongs, type AlexaSkippedSongs } from "./alexaSkippedSongs";
 import { isoDurationSeconds } from "./alexaVideoMatch";
 
 /** The parts of an Alexa request envelope the skill reads. */
@@ -45,8 +46,8 @@ export function envelopeDeviceId(envelope: AlexaEnvelope): string | undefined {
 export interface AlexaSkillDependencies {
   client: Pick<YouTubeMusicClient, "searchSongs" | "searchAll">;
   stations: Pick<MusicStations, "next">;
-  /** Starts fetching a song's audio before Alexa asks for it. */
-  prepare: (userId: number, videoId: string) => void;
+  /** Starts fetching a song's audio before Alexa asks for it. A promise settles once that worked or failed. */
+  prepare: (userId: number, videoId: string) => unknown;
   /** The song's audio; with a start, a playlist that begins at that place, since an Echo can't start part way into the plain file. */
   audioLink: (videoId: string, userId: number, startSeconds?: number) => string;
   /** Where a playlist started at a place really begins: the start of the segment holding it. */
@@ -58,6 +59,10 @@ export interface AlexaSkillDependencies {
   findGenre?: (userId: number, spoken: string) => Promise<MusicPlaylist | null>;
   /** Whether YouTube has just refused to play the song at all; see unavailableVideos.ts. */
   isUnavailable?: (userId: number, videoId: string) => boolean;
+  /** Chosen songs passed over as unavailable, for the room's screen to say so. */
+  skippedSongs?: Pick<AlexaSkippedSongs, "add">;
+  /** How long a request may wait to learn whether YouTube provides the song asked for. */
+  availabilityWaitMs?: number;
   /** Rooms' saved queues, for "play my queue". */
   queues?: AlexaQueueSource;
   /** The song's album cover for the Echo's screen and the tablet, rather than a music video's frame; see musicAlbumArt.ts. */
@@ -69,6 +74,14 @@ export interface AlexaSkillDependencies {
 const MAX_FAILURES_IN_A_ROW = 3;
 /** Unavailable songs passed over in a row before giving up: an album can have several, a station has no end. */
 const MAX_UNAVAILABLE_IN_A_ROW = 10;
+/**
+ * YouTube refuses a song in about 2.6 s (3.1 s for nine in ten), and finding
+ * one it provides takes about 5 s, so this catches most refusals without
+ * waiting for every song.
+ */
+const AVAILABILITY_WAIT_MS = 3_500;
+/** Alexa gives up on an answer after 8 s; the wait ends by this long after the request came, leaving time for the cover. */
+const ANSWER_BY_MS = 6_000;
 const LISTEN_LIMIT = 256;
 const HELP = "You can say play a song, play songs by an artist, play an artist's radio, play the album, play eighties music, play my liked songs, play my mix, or play my queue. Ask what's playing to hear the song's name.";
 const DEFAULT_SKIP_SECONDS = 30;
@@ -87,6 +100,7 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
   const saveTracks = dependencies.saveTracks ?? upsertMusicTracks;
   const picks = dependencies.nextPicks ?? createAlexaNextPicks();
   const isUnavailable = dependencies.isUnavailable ?? unavailableVideos.has;
+  const skippedSongs = dependencies.skippedSongs ?? alexaSkippedSongs;
   // When each stream token began playing, so a pause and resume stay one listen.
   const listens = new Map<string, { startedAt: Date; skipped: boolean }>();
 
@@ -96,8 +110,13 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
     while (listens.size > LISTEN_LIMIT) listens.delete(listens.keys().next().value!);
   }
 
-  async function play(userId: number, state: AlexaPlaybackState, track: StoredMusicTrack, behavior: "REPLACE_ALL" | "ENQUEUE", extra: { speech?: string | null; offset?: number; previousToken?: string; seekTo?: number } = {}) {
-    dependencies.prepare(userId, track.videoId);
+  /** Settles once the song's audio is ready or couldn't be had; never rejects. */
+  async function prepare(userId: number, videoId: string): Promise<void> {
+    try { await dependencies.prepare(userId, videoId); } catch { /* The Echo's own request for it will tell. */ }
+  }
+
+  async function play(userId: number, state: AlexaPlaybackState, track: StoredMusicTrack, behavior: "REPLACE_ALL" | "ENQUEUE", extra: { speech?: string | null; offset?: number; previousToken?: string; seekTo?: number; prepared?: boolean } = {}) {
+    if (!extra.prepared) void prepare(userId, track.videoId);
     // A seek plays a playlist that starts at the segment holding the place, and says that place is where it starts.
     const start = extra.seekTo && extra.seekTo > 0
       ? dependencies.streamStart ? await dependencies.streamStart(userId, track.videoId, extra.seekTo) : extra.seekTo
@@ -112,6 +131,31 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
       expectedPreviousToken: extra.previousToken,
     });
     return extra.speech === undefined ? silent([directive]) : playResponse(extra.speech, directive);
+  }
+
+  /**
+   * Whether YouTube refuses the song asked for, if it says so in time. When it
+   * doesn't, the song is started, and moves on if it then proves unavailable.
+   */
+  async function refused(userId: number, videoId: string, requestedAt: number): Promise<boolean> {
+    if (isUnavailable(userId, videoId)) return true;
+    const preparing = prepare(userId, videoId);
+    const wait = Math.min(dependencies.availabilityWaitMs ?? AVAILABILITY_WAIT_MS, requestedAt + ANSWER_BY_MS - Date.now());
+    if (wait <= 0) return false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      preparing,
+      new Promise<void>((resolve) => { timer = setTimeout(resolve, wait); }),
+    ]).finally(() => clearTimeout(timer));
+    return isUnavailable(userId, videoId);
+  }
+
+  const notProvided = (track: StoredMusicTrack) => `YouTube won't provide ${track.title}${track.artist ? ` by ${track.artist}` : ""} right now.`;
+
+  /** Tells the room's screen that a song someone chose was passed over; a station's own picks go quietly. */
+  function noteSkipped(userId: number, deviceId: string | undefined, track: StoredMusicTrack, chosen: boolean): void {
+    log.info("alexa.unavailable_song_skipped", { videoId: track.videoId, title: track.title, chosen });
+    if (chosen && deviceId) skippedSongs.add(userId, deviceId, track);
   }
 
   /** The song after the current one: the queue's or album's next track, else the station's pick. */
@@ -130,7 +174,7 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
   function chooseAhead(userId: number, token: string, state: AlexaPlaybackState): void {
     if (picks.get(userId, token)) return;
     const pick = choose(userId, state, false).then((chosen) => {
-      if (chosen) dependencies.prepare(userId, chosen.track.videoId);
+      if (chosen) void prepare(userId, chosen.track.videoId);
       else picks.delete(userId, token);
       return chosen;
     }, (error) => {
@@ -148,14 +192,14 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
    * changed since. Fetching a song's audio ahead can find that YouTube won't
    * play it; such a song is passed over here, before the Echo is given it.
    */
-  async function following(userId: number, state: AlexaPlaybackState, skippingCurrent: boolean, failed = false, token?: string): Promise<{ track: StoredMusicTrack; state: AlexaPlaybackState } | null> {
+  async function following(userId: number, state: AlexaPlaybackState, skippingCurrent: boolean, failed = false, token?: string, deviceId?: string): Promise<{ track: StoredMusicTrack; state: AlexaPlaybackState } | null> {
     const ahead = token && !state.queue ? await picks.get(userId, token) : null;
     let chosen = ahead ?? await choose(userId, state, skippingCurrent);
     if (!chosen) return null;
     let next = advancedState(state, chosen.track.videoId, skippingCurrent, failed, chosen.queue);
     for (let passed = 0; isUnavailable(userId, chosen.track.videoId); passed += 1) {
       if (passed >= MAX_UNAVAILABLE_IN_A_ROW) return null;
-      log.info("alexa.unavailable_song_skipped", { videoId: chosen.track.videoId, title: chosen.track.title });
+      noteSkipped(userId, deviceId, chosen.track, Boolean(chosen.queue));
       chosen = await choose(userId, next, false);
       if (!chosen) return null;
       next = { ...advancedState(next, chosen.track.videoId, false, false, chosen.queue), failures: next.failures };
@@ -207,12 +251,18 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
   }
 
   async function startStation(userId: number, intent: string, query: string): Promise<AlexaResponse> {
+    const requestedAt = Date.now();
     const found = await seedFor(userId, intent, query);
     if (typeof found === "string") return speak(found, ASK);
     const [first] = await dependencies.stations.next(userId, found.seed, [], [], 1);
     if (!first) return speak(found.seed.kind === "liked" ? "You haven't liked any songs yet." : "I couldn't find anything to play for that.");
+    // A song asked for by name: say so rather than announce it and play another.
+    if (found.seed.kind === "track" && await refused(userId, first.videoId, requestedAt)) {
+      log.info("alexa.unavailable_song_refused", { videoId: first.videoId, title: first.title });
+      return speak(notProvided(first));
+    }
     const state: AlexaPlaybackState = { seed: found.seed, videoId: first.videoId, served: [], skipped: [], failures: 0 };
-    return play(userId, state, first, "REPLACE_ALL", { speech: found.intro(first) });
+    return play(userId, state, first, "REPLACE_ALL", { speech: found.intro(first), prepared: found.seed.kind === "track" });
   }
 
   async function resume(userId: number, envelope: AlexaEnvelope, fromStart: boolean): Promise<AlexaResponse> {
@@ -223,12 +273,13 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
     return play(userId, state, track, "REPLACE_ALL", { offset: fromStart ? 0 : player?.offsetInMilliseconds ?? 0 });
   }
 
-  async function skip(userId: number, token: string | undefined, speech: boolean): Promise<AlexaResponse> {
+  async function skip(userId: number, envelope: AlexaEnvelope, speech: boolean): Promise<AlexaResponse> {
+    const token = envelope.context?.AudioPlayer?.token;
     const state = decodePlaybackToken(token);
     if (!state) return speech ? speak(`Nothing is playing. ${ASK}`, ASK) : silent();
     const listen = token ? listens.get(token) : undefined;
     if (listen) listen.skipped = true;
-    const next = await following(userId, state, true, false, token);
+    const next = await following(userId, state, true, false, token, envelopeDeviceId(envelope));
     if (!next) return speech ? speak("That's the end of this station.") : silent([stopDirective]);
     return play(userId, next.state, next.track, "REPLACE_ALL");
   }
@@ -300,7 +351,7 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
     if (type === "AudioPlayer.PlaybackNearlyFinished") {
       const state = decodePlaybackToken(token);
       if (!state) return silent();
-      const next = await following(userId, state, false, false, token);
+      const next = await following(userId, state, false, false, token, envelopeDeviceId(envelope));
       if (!next) return silent();
       return play(userId, next.state, next.track, "ENQUEUE", { previousToken: token });
     }
@@ -310,7 +361,9 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
       // Starting an unavailable song again can't help, and it isn't a sign of a broken stream: straight on to the next.
       if (state && isUnavailable(userId, state.videoId)) {
         const unavailable = (state.unavailable ?? 0) + 1;
-        const next = unavailable < MAX_UNAVAILABLE_IN_A_ROW ? await following(userId, state, false, false, token) : null;
+        const current = await findTrack(state.videoId);
+        if (current) noteSkipped(userId, envelopeDeviceId(envelope), current, Boolean(state.queue) || (state.seed.kind === "track" && state.seed.videoId === state.videoId));
+        const next = unavailable < MAX_UNAVAILABLE_IN_A_ROW ? await following(userId, state, false, false, token, envelopeDeviceId(envelope)) : null;
         if (!next) return silent([stopDirective]);
         return play(userId, { ...next.state, failures: state.failures, unavailable }, next.track, "REPLACE_ALL");
       }
@@ -322,7 +375,7 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
         const offset = Math.max(0, Number(envelope.request?.currentPlaybackState?.offsetInMilliseconds ?? envelope.context?.AudioPlayer?.offsetInMilliseconds) || 0);
         if (current) return play(userId, retriedState(state), current, "REPLACE_ALL", { offset });
       }
-      const next = await following(userId, state, false, true, token);
+      const next = await following(userId, state, false, true, token, envelopeDeviceId(envelope));
       if (!next) return silent([stopDirective]);
       return play(userId, next.state, next.track, "REPLACE_ALL");
     }
@@ -330,7 +383,7 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
   }
 
   async function controller(userId: number, envelope: AlexaEnvelope, type: string): Promise<AlexaResponse> {
-    if (type === "PlaybackController.NextCommandIssued") return skip(userId, envelope.context?.AudioPlayer?.token, false);
+    if (type === "PlaybackController.NextCommandIssued") return skip(userId, envelope, false);
     if (type === "PlaybackController.PreviousCommandIssued") return previous(userId, envelope, false);
     if (type === "PlaybackController.PauseCommandIssued") return silent([stopDirective]);
     if (type === "PlaybackController.PlayCommandIssued") {
@@ -354,10 +407,19 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
   }
 
   async function playQueue(userId: number, envelope: AlexaEnvelope): Promise<AlexaResponse> {
+    const requestedAt = Date.now();
     if (!dependencies.queues) return speak("Queues aren't set up on this server.");
     const started = await startRoomQueue(dependencies.queues, { findTrack, stations: dependencies.stations }, userId, envelopeDeviceId(envelope));
     if (typeof started === "string") return speak(started);
-    return play(userId, started.state, started.track, "REPLACE_ALL", { speech: started.speech });
+    // A list's first song is one someone chose; on to the list's next, but not to a station nobody asked for.
+    if (started.state.queue && await refused(userId, started.track.videoId, requestedAt)) {
+      noteSkipped(userId, envelopeDeviceId(envelope), started.track, true);
+      const next = await following(userId, started.state, false, false, undefined, envelopeDeviceId(envelope));
+      if (!next?.state.queue) return speak(notProvided(started.track));
+      const speech = `${notProvided(started.track)} Playing ${next.track.title}${next.track.artist ? ` by ${next.track.artist}` : ""}.`;
+      return play(userId, next.state, next.track, "REPLACE_ALL", { speech });
+    }
+    return play(userId, started.state, started.track, "REPLACE_ALL", { speech: started.speech, prepared: Boolean(started.state.queue) });
   }
 
   async function intent(userId: number, envelope: AlexaEnvelope): Promise<AlexaResponse> {
@@ -369,7 +431,7 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
     if (STOP_INTENTS.has(name)) return silent([stopDirective]);
     if (name === "AMAZON.ResumeIntent") return resume(userId, envelope, false);
     if (name === "AMAZON.StartOverIntent") return resume(userId, envelope, true);
-    if (name === "AMAZON.NextIntent") return skip(userId, envelope.context?.AudioPlayer?.token, true);
+    if (name === "AMAZON.NextIntent") return skip(userId, envelope, true);
     if (name === "AMAZON.PreviousIntent") return previous(userId, envelope, true);
     if (name === "SkipForwardIntent") return seekSong(userId, envelope, (at) => at + skipAmount(envelope), "");
     if (name === "SkipBackIntent") return seekSong(userId, envelope, (at) => at - skipAmount(envelope), "");

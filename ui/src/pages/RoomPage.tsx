@@ -125,6 +125,8 @@ export default function RoomPage() {
   const setup = <RoomSetup open={setupOpen || !homeRoom} onOpenChange={(open) => { if (homeRoom) setSetupOpen(open); }}
     homeRoom={homeRoom} rooms={snapshot?.rooms ?? null} onChooseRoom={chooseRoom} onChanged={() => void reload()} />;
 
+  const skippedSongs = room?.skipped?.map((song) => <Alert key={song.videoId} variant="warning" role="status" className="room-tab__failure">{t("roomSongNotProvided", { title: song.title })}</Alert>);
+
   if (!homeRoom) return <div className="room-page room-page--setup">{setup}</div>;
   if (forbidden) return <div className="room-page"><EmptyState icon={<Home />} title={t("roomNotAllowed")} /></div>;
 
@@ -149,7 +151,7 @@ export default function RoomPage() {
           ? <section className="room-now"><EmptyState icon={<Home />} title={t("roomUnknown", { room: roomName })} description={t("roomUnknownHint")}
             action={<Button size="lg" onClick={() => setSetupOpen(true)}>{t("roomSetupTitle")}</Button>} /></section>
           : <RoomNowPlaying roomName={room.room} room={room} display={display} control={control} receivedAt={snapshot.receivedAt} names={names} onCommand={command} lyrics={lyrics} onLyrics={setLyrics} onOpenArt={openPlaying.action} />}
-        {lyrics ? <section className="room-page__browse room-page__browse--lyrics"><RoomLyrics room={room} receivedAt={snapshot?.receivedAt ?? 0} /></section> : <section className="room-page__browse">
+        {lyrics ? <section className="room-page__browse room-page__browse--lyrics">{skippedSongs}<RoomLyrics room={room} receivedAt={snapshot?.receivedAt ?? 0} /></section> : <section className="room-page__browse">
           <Tabs label={t("roomTabs")} value={tab} onChange={(next) => navigate(roomPath(homeRoom, next === "music" ? undefined : next))} options={[
             { value: "music", label: t("roomTabMusic"), icon: <Music /> },
             { value: "videos", label: t("roomTabTube"), icon: <Tv /> },
@@ -158,6 +160,7 @@ export default function RoomPage() {
             ...(chatAvailable ? [{ value: "chat" as const, label: t("navAiChat"), icon: <MessageSquare /> }] : []),
           ]} className="room-page__tabs" />
           <div className={`room-page__panel${tab === "chat" ? " room-page__panel--chat" : ""}`}>
+            {skippedSongs}
             {openPlaying.notice ? <Alert variant="warning" role="status" className="room-tab__failure">{openPlaying.notice}</Alert> : null}
             {tab === "chat" ? <AiChatPanel isAdmin={false} size="lg" onActivity={touch} />
               : tab === "music" ? <RoomMusicTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command}

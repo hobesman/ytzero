@@ -3,6 +3,7 @@ import type { AlexaSkillKind, NowPlaying } from "../alexa/alexaNowPlaying";
 import { nowPlayingAsOf, nowPlayingPosition } from "../alexa/alexaNowPlaying";
 import { alexaAudioPlans, type AlexaAudioPlans, type AudioPlan } from "../alexa/alexaAudioPlan";
 import { livePosition } from "../alexa/alexaAudioTimeline";
+import { alexaSkippedSongs, type AlexaSkippedSongs } from "../alexa/alexaSkippedSongs";
 import { createAlexaRoomStore, normalizeRoomName, type AlexaDevice, type AlexaRoomStore } from "../alexa/alexaRooms";
 import { createAlexaRoomSettings, type AlexaRoomSettings } from "../alexa/alexaRoomSettings";
 import type { EchoMatcher } from "../alexa/alexaEchoMatch";
@@ -25,6 +26,8 @@ export interface AlexaRoomRouteDependencies {
   roomSettings?: AlexaRoomSettings;
   /** What is cut from each stream, for its live position. */
   audioPlans?: Pick<AlexaAudioPlans, "peek">;
+  /** Chosen songs an Echo passed over because YouTube wouldn't provide them. */
+  skippedSongs?: Pick<AlexaSkippedSongs, "recent">;
   /** Home Assistant, invocation names and the rest of the room controls' wiring. */
   control?: Partial<Omit<AlexaRoomControlDependencies, "currentUserId" | "rooms" | "settings" | "now">>;
   /** The tracks songs an Echo plays were matched to; see alexaEchoShared.ts. */
@@ -142,6 +145,7 @@ export function registerAlexaRoomRoutes(api: Hono<ApiEnvironment>, dependencies:
   const settings = dependencies.roomSettings ?? createAlexaRoomSettings();
   const homeAssistant = dependencies.control?.homeAssistant ?? defaultHomeAssistant;
   const audioPlans = dependencies.audioPlans ?? alexaAudioPlans;
+  const skippedSongs = dependencies.skippedSongs ?? alexaSkippedSongs;
   const echoMatcher = () => dependencies.echoMatcher ?? sharedEchoMatcher();
   const planOf = (userId: number, skill: AlexaSkillKind, record: NowPlaying) => skill === "books" || skill === "movies" ? null : audioPlans.peek(userId, skill, record.videoId);
 
@@ -174,6 +178,7 @@ export function registerAlexaRoomRoutes(api: Hono<ApiEnvironment>, dependencies:
         room: members[0]?.room ?? entities.get(key)!.room,
         nowPlaying,
         pending,
+        skipped: members.filter((device) => device.skill === "music").flatMap((device) => skippedSongs.recent(userId, device.deviceId)),
         homeAssistant: homeAssistantState && { entity: homeAssistantState.entity, error: homeAssistantState.error, ...homeAssistantState.report },
         current: roomCurrent(nowPlaying, homeAssistantState?.report ?? null, (artist, title) => echoMatcher().peek(userId, artist, title)),
         devices: members.map((device) => publicDevice(device, at)),
