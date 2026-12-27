@@ -67,13 +67,14 @@ function RoomProgress({ current, receivedAt, onSeek, pendingMs }: {
     setDraft(null);
     if (value !== null && onSeek) onSeek(value);
   };
+  const discard = () => { draftRef.current = null; setDraft(null); };
   const commitSoon = () => {
     if (keyTimer.current !== null) window.clearTimeout(keyTimer.current);
     keyTimer.current = window.setTimeout(commit, KEY_SEEK_WAIT_MS);
   };
   return <div className={`room-now__progress${onSeek ? " room-now__progress--seek" : ""}`}>
     {onSeek
-      ? <Slider min={0} max={max} step={1000} value={Math.min(shown, max)} onChange={change} onPointerUp={commit} onTouchEnd={commit} onKeyUp={commitSoon}
+      ? <Slider min={0} max={max} step={1000} value={Math.min(shown, max)} onChange={change} onPointerUp={commit} onTouchEnd={commit} onPointerCancel={discard} onKeyUp={commitSoon}
         aria-label={t("roomSeek")} aria-valuetext={clockDuration(shown)} aria-busy={pendingMs !== undefined || undefined} />
       : <ProgressBar value={position.positionMs} max={max} label={t("roomProgress")} />}
     <div className="room-now__times">

@@ -6,6 +6,8 @@ import { useI18n } from "../i18n";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { Button, EmptyState, PageHeader, SectionHeader, Tabs } from "../components/ui";
 import SearchResultsHeading from "../components/SearchResultsHeading";
+import SearchCorrectionNote from "../components/SearchCorrectionNote";
+import { searchPath } from "../searchMode";
 import {
   musicApi, type MusicAlbum, type MusicArtist, type MusicGenre, type MusicPlaylist, type MusicSeed, type MusicTrack, type MusicUserPlaylist,
 } from "../music/musicApi";
@@ -83,21 +85,25 @@ function SearchView() {
   const actions = useMusicActions();
   const { t } = actions;
   const location = useLocation();
-  const asked = new URLSearchParams(location.search).get("q")?.trim() ?? "";
+  const navigate = useNavigate();
+  const params = new URLSearchParams(location.search);
+  const asked = params.get("q")?.trim() ?? "";
+  const exact = params.get("exact") === "1";
   const [results, setResults] = useState<Awaited<ReturnType<typeof musicApi.search>> | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
   useEffect(() => {
     if (!asked) { setResults(null); return; }
     let live = true;
     setState("loading");
-    musicApi.search(asked).then((found) => { if (live) { setResults(found); setState("idle"); } }, () => { if (live) setState("failed"); });
+    musicApi.search(asked, exact).then((found) => { if (live) { setResults(found); setState("idle"); } }, () => { if (live) setState("failed"); });
     return () => { live = false; };
-  }, [asked]);
+  }, [asked, exact]);
   const empty = results && !results.tracks.length && !results.albums.length && !results.artists.length && !results.playlists.length;
   // The top-bar search, set to music on these pages, is the one place to type a search.
   if (!asked) return <EmptyState icon={<Search />} title={t("musicSearchPlaceholder")} />;
   return <>
     <SearchResultsHeading query={asked} mode="music" />
+    {state === "idle" ? <SearchCorrectionNote correction={results?.correction} onExact={(typed) => navigate(searchPath("music", typed, true))} /> : null}
     {state === "failed" ? <MusicNote text={t("musicSearchFailed")} /> : null}
     {empty ? <MusicNote text={t("musicNoResults")} /> : null}
     {results && state !== "failed" ? <>

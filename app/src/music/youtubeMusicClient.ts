@@ -7,6 +7,8 @@ import {
   GENRE_ID, PLAYLIST_ID, parseGenrePage, parseMoodsAndGenres, parsePlaylistPage, parsePlaylistSearch,
   type MusicGenre, type MusicGenrePage, type MusicPlaylist, type MusicPlaylistPage,
 } from "./youtubeMusicGenreParsers";
+import { exactSpellingParams, searchCorrection } from "../youtubeSpelling";
+import type { SearchCorrection } from "../../../shared/searchCorrection";
 import { lyricsBrowseId, parseLyricsPage, type YouTubeMusicLyrics } from "./youtubeMusicLyricsParsers";
 
 export type { MusicTrack, MusicAlbum, MusicAlbumPage, MusicArtist, MusicArtistPage, MusicGenre, MusicGenrePage, MusicPlaylist, MusicPlaylistPage, YouTubeMusicLyrics };
@@ -73,10 +75,20 @@ export function createYouTubeMusicClient(options: YouTubeMusicClientOptions = {}
     }
   }
 
+  /** A search's response. `exact` turns off YouTube Music's spelling correction. */
+  function searchPage(userId: number, query: string, params: string, exact: boolean): Promise<unknown> {
+    const asked = exact ? exactSpellingParams(params) : params;
+    return remix(userId, "search", { query, ...(asked ? { params: asked } : {}) });
+  }
+
   async function searchSongs(userId: number, query: string): Promise<MusicTrack[]> {
-    const version = await musicClientVersion(userId);
-    const data = await innertube(userId, MUSIC_ORIGIN, "search", { clientName: "WEB_REMIX", clientVersion: version }, { query, params: SONGS_FILTER });
-    return parseSearchResponse(data);
+    return (await searchSongsPage(userId, query)).tracks;
+  }
+
+  /** Songs matching a query, and the spelling they are for when YouTube Music corrected it. */
+  async function searchSongsPage(userId: number, query: string, exact = false): Promise<{ tracks: MusicTrack[]; correction: SearchCorrection | null }> {
+    const data = await searchPage(userId, query, SONGS_FILTER, exact);
+    return { tracks: parseSearchResponse(data), correction: searchCorrection(data, query) };
   }
 
   /** YouTube Music's radio for a song, falling back to the regular YouTube Mix. */
@@ -104,8 +116,8 @@ export function createYouTubeMusicClient(options: YouTubeMusicClientOptions = {}
   }
 
   /** Albums and artists matching a query, from YouTube Music's unfiltered search. */
-  async function searchAll(userId: number, query: string): Promise<{ albums: MusicAlbum[]; artists: MusicArtist[] }> {
-    return parseSearchShelves(await remix(userId, "search", { query }));
+  async function searchAll(userId: number, query: string, exact = false): Promise<{ albums: MusicAlbum[]; artists: MusicArtist[] }> {
+    return parseSearchShelves(await searchPage(userId, query, "", exact));
   }
 
   async function album(userId: number, browseId: string): Promise<MusicAlbumPage | null> {
@@ -134,13 +146,13 @@ export function createYouTubeMusicClient(options: YouTubeMusicClientOptions = {}
   }
 
   /** Playlists YouTube Music made that match a query, the top result first. */
-  async function searchPlaylists(userId: number, query: string): Promise<MusicPlaylist[]> {
-    return parsePlaylistSearch(await remix(userId, "search", { query, params: FEATURED_PLAYLISTS_FILTER }));
+  async function searchPlaylists(userId: number, query: string, exact = false): Promise<MusicPlaylist[]> {
+    return parsePlaylistSearch(await searchPage(userId, query, FEATURED_PLAYLISTS_FILTER, exact));
   }
 
   /** Playlists YouTube Music users made that match a query, the top result first. */
-  async function searchCommunityPlaylists(userId: number, query: string): Promise<MusicPlaylist[]> {
-    return parsePlaylistSearch(await remix(userId, "search", { query, params: COMMUNITY_PLAYLISTS_FILTER }));
+  async function searchCommunityPlaylists(userId: number, query: string, exact = false): Promise<MusicPlaylist[]> {
+    return parsePlaylistSearch(await searchPage(userId, query, COMMUNITY_PLAYLISTS_FILTER, exact));
   }
 
   /** The song's lyrics from YouTube Music's Lyrics tab, or null when it has none. */
@@ -152,7 +164,7 @@ export function createYouTubeMusicClient(options: YouTubeMusicClientOptions = {}
     return browseId ? parseLyricsPage(await remix(userId, "browse", { browseId })) : null;
   }
 
-  return { searchSongs, searchAll, radio, album, artist, genres, genre, playlist, searchPlaylists, searchCommunityPlaylists, lyrics };
+  return { searchSongs, searchSongsPage, searchAll, radio, album, artist, genres, genre, playlist, searchPlaylists, searchCommunityPlaylists, lyrics };
 }
 
 export type YouTubeMusicClient = ReturnType<typeof createYouTubeMusicClient>;

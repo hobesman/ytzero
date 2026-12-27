@@ -1,0 +1,9 @@
+.search-correction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 16px;
+}
+.search-correction__text { min-width: 0; overflow-wrap: anywhere; }
+.search-correction .ui-button { max-width: 100%; }

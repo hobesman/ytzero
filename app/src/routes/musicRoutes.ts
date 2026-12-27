@@ -84,19 +84,22 @@ export function registerMusicRoutes(api: Api, dependencies: MusicRouteDependenci
   api.get("/music/search", async (context) => {
     const userId = currentUserId(context);
     const query = (context.req.query("q") ?? "").trim().slice(0, 200);
+    // The profile asked for its own spelling after YouTube Music corrected it.
+    const exact = context.req.query("exact") === "1";
     if (!query) return context.json({ tracks: [], albums: [], artists: [], playlists: [] });
     try {
       // Albums, artists and playlists come from their own searches; songs still answer without them.
       const [songs, shelves, playlists] = await Promise.all([
-        client.searchSongs(userId, query),
-        client.searchAll(userId, query).catch((error) => {
+        client.searchSongsPage(userId, query, exact),
+        client.searchAll(userId, query, exact).catch((error) => {
           log.warn("music.search_shelves_failed", { error: error instanceof Error ? error.message : String(error) });
           return { albums: [], artists: [] };
         }),
-        searchMusicPlaylists(client, userId, query),
+        searchMusicPlaylists(client, userId, query, exact),
       ]);
-      const tracks = await upsertMusicTracks(songs);
+      const tracks = await upsertMusicTracks(songs.tracks);
       return context.json({
+        correction: songs.correction,
         tracks: await withRatings(userId, tracks, loudness), albums: shelves.albums.slice(0, 12), artists: shelves.artists.slice(0, 8), playlists: playlists.slice(0, 12),
       });
     } catch (error) {
