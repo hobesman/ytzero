@@ -16,7 +16,7 @@ import { phoneColors, phoneMetrics, phoneType } from "../phone/phoneTheme";
 import type { Language } from "../types";
 import { findRoom, roomDisplay } from "../../../../shared/room/roomState";
 import { timerName, timerWhere } from "../../../../shared/room/timerDisplay";
-import { ROOM_REMOTE_HEADER, RoomApi, type RoomQueueRequest, type RoomTimer, type RoomVideoRequest } from "./roomApi";
+import { ROOM_REMOTE_HEADER, RoomApi, type RoomQueueRequest, type RoomQueueSongs, type RoomTimer, type RoomVideoRequest } from "./roomApi";
 import { RoomBooksTab, type RoomBooksPage } from "./RoomBooksTab";
 import { RoomIcon } from "./RoomIcon";
 import { useLoad } from "./RoomLibraryParts";
@@ -29,6 +29,7 @@ import { RoomTubeTab } from "./RoomTubeTab";
 import { fillRoom } from "./roomMessages";
 import { RoomNowPlaying } from "./RoomNowPlaying";
 import { RoomQueue } from "./RoomQueue";
+import { useRoomReplace } from "./RoomReplaceSheet";
 import { RoomTimerChip, RoomTimersScreen } from "./RoomTimers";
 import { newlyRinging } from "./timerAlerts";
 import { useNow, useRoomTimers, useRooms, useSkillNames } from "./useRoomState";
@@ -140,10 +141,15 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
     return () => subscription.remove();
   }, [account, bookPages.length, closeBookPage, closeMusicPage, closePlexPage, closeTubePage, musicPages.length, picking, plexPages.length, settingsOpen, tab, tubePages.length]);
 
-  const playSongs = (songs: { videoId: string }[], from: number, title: string) => {
-    if (!roomName) return;
+  const playSongs = (songs: { videoId: string; title: string }[], from: number, title: string) => {
+    const tapped = songs[from];
+    if (!roomName || !tapped) return;
     const ids = songs.slice(from).map((song) => song.videoId);
-    void command(roomName, "play", () => roomApi.playSongs(roomName, title, ids));
+    ask({
+      title: tapped.title,
+      play: () => void command(roomName, "play", () => roomApi.playSongs(roomName, title, ids)),
+      queue: (placement) => insertSongs(roomName, { title: tapped.title, videoIds: [tapped.videoId], placement }),
+    });
   };
 
   // What the Music tab starts goes to the room shown, and Now playing opens to show it starting.
@@ -158,33 +164,57 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
     const timer = setTimeout(() => setNotice(null), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [notice]);
+  const { ask, sheet: replaceSheet } = useRoomReplace(room, t);
+  // Not a pending command: an insert changes nothing on screen until its song comes up.
+  const insertSongs = useCallback((target: string, songs: RoomQueueSongs) => {
+    roomApi.queueSongs(target, songs).then((answer) => {
+      if (answer.error) setNotice(fillRoom(t("roomCommandFailed"), { room: target, error: answer.error }));
+      else if (answer.inserted) setNotice(songs.placement === "next" ? t("musicQueuedNext") : t("musicQueuedLast"));
+      // Nothing was playing, so they started.
+      else setTab("now");
+    }, (error: unknown) => setNotice(fillRoom(t("roomCommandFailed"), { room: target, error: error instanceof Error ? error.message : String(error) })));
+  }, [roomApi, t]);
   const starter = useMemo(() => roomMusicStarter({
     api: musicApi,
     titles: { mix: t("musicYourMix"), liked: t("musicLikedSongs") },
-    play: (request: RoomQueueRequest) => {
+    play: (request: RoomQueueRequest, songs) => {
       const target = roomRef.current;
       if (!target) return;
-      setTab("now");
-      void commandRef.current(target, "play", () => roomApi.playQueue(target, request));
+      ask({
+        title: songs ? songs.title : request.title,
+        play: () => {
+          setTab("now");
+          void commandRef.current(target, "play", () => roomApi.playQueue(target, request));
+        },
+        ...(songs ? { queue: (placement: "next" | "last") => {
+          songs.load().then((videoIds) => {
+            if (videoIds.length) insertSongs(target, { title: songs.title, videoIds, placement });
+            else setNotice(t("musicLoadFailed"));
+          }, () => setNotice(t("musicLoadFailed")));
+        } } : {}),
+      });
     },
-    // Not a pending command: an insert changes nothing on screen until its song comes up.
-    enqueue: (songs) => {
+    enqueue: (songs, fromMenu) => {
       const target = roomRef.current;
       if (!target) return;
-      roomApi.queueSongs(target, songs).then((answer) => {
-        if (answer.error) setNotice(fillRoom(t("roomCommandFailed"), { room: target, error: answer.error }));
-        else if (answer.inserted) setNotice(songs.placement === "next" ? t("musicQueuedNext") : t("musicQueuedLast"));
-        // Nothing was playing, so they started.
-        else setTab("now");
-      }, (error: unknown) => setNotice(fillRoom(t("roomCommandFailed"), { room: target, error: error instanceof Error ? error.message : String(error) })));
+      if (fromMenu) { insertSongs(target, songs); return; }
+      ask({
+        title: songs.title, queueing: songs.placement, queue: (placement) => insertSongs(target, { ...songs, placement }),
+        play: () => {
+          setTab("now");
+          void commandRef.current(target, "play", () => roomApi.playQueue(target, { title: songs.title, videoIds: songs.videoIds }));
+        },
+      });
     },
-  }), [musicApi, roomApi, t]);
-  const playVideo = useCallback((request: RoomVideoRequest) => {
+  }), [ask, insertSongs, musicApi, roomApi, t]);
+  const playVideo = useCallback((request: RoomVideoRequest, title?: string) => {
     const target = roomRef.current;
     if (!target) return;
-    setTab("now");
-    void commandRef.current(target, "play", () => roomApi.playVideo(target, request));
-  }, [roomApi]);
+    ask({ title: title ?? (request.kind === "video" ? request.title : null), play: () => {
+      setTab("now");
+      void commandRef.current(target, "play", () => roomApi.playVideo(target, request));
+    } });
+  }, [ask, roomApi]);
   // The lyrics view's lines: lyrics and subtitles are the same for every profile; a book's text is the Alexa profile's.
   const lyricsSources = useMemo<RoomLyricsSources>(() => ({
     trackLyrics: (videoId) => musicApi.lyrics(videoId),
@@ -194,24 +224,28 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
     readAlong: (bookId) => roomApi.readAlong(bookId),
   }), [musicApi, roomApi, tubeApi]);
   // A book or a title starts by the server noting it for the room; an answer with `error` didn't reach the Echo.
-  const playBook = useCallback((bookId: string, chapter?: number) => {
+  const playBook = useCallback((book: { id: string; title: string }, chapter?: number) => {
     const target = roomRef.current;
     if (!target) return;
-    setTab("now");
-    void commandRef.current(target, "play", async () => {
-      const answer = await roomApi.playBook(target, { bookId, ...(chapter === undefined ? {} : { chapter }) });
-      if (answer.error) throw new Error(answer.error);
-    });
-  }, [roomApi]);
-  const playPlex = useCallback((itemId: string, startSeconds?: number) => {
+    ask({ title: book.title, play: () => {
+      setTab("now");
+      void commandRef.current(target, "play", async () => {
+        const answer = await roomApi.playBook(target, { bookId: book.id, ...(chapter === undefined ? {} : { chapter }) });
+        if (answer.error) throw new Error(answer.error);
+      });
+    } });
+  }, [ask, roomApi]);
+  const playPlex = useCallback((item: { id: string; title: string }, startSeconds?: number) => {
     const target = roomRef.current;
     if (!target) return;
-    setTab("now");
-    void commandRef.current(target, "play", async () => {
-      const answer = await roomApi.playPlex(target, { itemId, ...(startSeconds === undefined ? {} : { startSeconds }) });
-      if (answer.error) throw new Error(answer.error);
-    });
-  }, [roomApi]);
+    ask({ title: item.title, play: () => {
+      setTab("now");
+      void commandRef.current(target, "play", async () => {
+        const answer = await roomApi.playPlex(target, { itemId: item.id, ...(startSeconds === undefined ? {} : { startSeconds }) });
+        if (answer.error) throw new Error(answer.error);
+      });
+    } });
+  }, [ask, roomApi]);
   const page = useRef<ScrollView>(null);
   const [musicSeen, setMusicSeen] = useState(false);
   if (tab === "music" && !musicSeen) setMusicSeen(true);
@@ -304,6 +338,7 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
         </Pressable>;
       })}
     </View>
+    {replaceSheet}
     {picking ? <PhoneChoiceSheet<string> title={t("roomPickRoom")} t={t} value={roomName}
       options={rooms.map((item) => ({ value: item.room, label: item.room, detail: item.current?.state === "playing" || item.pending ? t("roomPlayingShort") : undefined }))}
       onSelect={choose} onClose={() => setPicking(false)} /> : null}

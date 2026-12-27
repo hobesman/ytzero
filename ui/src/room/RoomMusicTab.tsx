@@ -14,6 +14,7 @@ import {
 } from "../music/MusicParts";
 import { roomApi, type RoomCurrent, type RoomQueue, type RoomSeed } from "./roomApi";
 import { deviceTimeZone, roomPath, shuffledCopy } from "./roomState";
+import type { RoomAsk } from "./RoomReplaceSheet";
 import type { RoomCommand } from "./useRoomState";
 import { RoomSearchBox } from "./RoomSearchBox";
 import SearchCorrectionNote from "../components/SearchCorrectionNote";
@@ -26,7 +27,7 @@ type QueueRequest = { title: string } & ({ videoIds: string[] } | { seed: RoomSe
 const NOTICE_MS = 4000;
 
 /** Starting music in the room: saves the room's queue with play: true, shown as pending until the Echo takes it. */
-function useRoomMusic(roomName: string, homeRoom: string, onCommand: RoomCommand, onQueued: () => void) {
+function useRoomMusic(roomName: string, homeRoom: string, onCommand: RoomCommand, ask: RoomAsk, onQueued: () => void) {
   const navigate = useNavigate();
   const { t } = useI18n();
   const [failure, setFailure] = useState<string | null>(null);
@@ -36,7 +37,7 @@ function useRoomMusic(roomName: string, homeRoom: string, onCommand: RoomCommand
     const timer = setTimeout(() => setNotice(null), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [notice]);
-  const play = useCallback((queue: QueueRequest) => {
+  const start = useCallback((queue: QueueRequest) => {
     setFailure(null);
     setNotice(null);
     void onCommand(roomName, "play", async () => {
@@ -50,7 +51,7 @@ function useRoomMusic(roomName: string, homeRoom: string, onCommand: RoomCommand
    * plays, or start there when nothing does. Not a pending command: an
    * insert changes nothing on screen until the song comes up.
    */
-  const enqueue = useCallback((tracks: MusicTrack[], placement: "next" | "last", title: string) => {
+  const insert = useCallback((tracks: MusicTrack[], placement: "next" | "last", title: string) => {
     setFailure(null);
     setNotice(null);
     roomApi.queueSongs(roomName, { title, videoIds: tracks.map((track) => track.videoId), placement }).then((saved) => {
@@ -59,12 +60,26 @@ function useRoomMusic(roomName: string, homeRoom: string, onCommand: RoomCommand
       else if (saved.inserted) setNotice(placement === "next" ? t("musicQueuedNext") : t("musicQueuedLast"));
     }, (error: unknown) => setFailure(t("roomCommandFailed", { room: roomName, error: error instanceof Error ? error.message : String(error) })));
   }, [onQueued, roomName, t]);
+  /** Asks first when the room is already playing; `songs` are what "Play next" and "Add to queue" would add, for a request that has them. */
+  const play = (queue: QueueRequest, songs?: MusicTrack[], title = queue.title) => ask({
+    title, play: () => start(queue), ...(songs?.length ? { queue: (placement: "next" | "last") => insert(songs, placement, title) } : {}),
+  });
+  const enqueue = (tracks: MusicTrack[], placement: "next" | "last", title: string) => ask({
+    title, queueing: placement, queue: (chosen) => insert(tracks, chosen, title),
+    play: () => start({ title, videoIds: tracks.map((track) => track.videoId) }),
+  });
+  const playTracks = (tracks: MusicTrack[], title: string) => play({ title, videoIds: tracks.map((track) => track.videoId) }, tracks);
   const open = (path: string) => navigate(roomPath(homeRoom, `music/${path}`));
   return {
     t, play, enqueue, failure, notice,
-    /** One song's Play next / Add to queue in the room, from its ⋮. */
-    queueSong: (track: MusicTrack, placement: "next" | "last") => enqueue([track], placement, track.title),
-    playTracks: (tracks: MusicTrack[], from: number, title: string) => play({ title, videoIds: tracks.slice(from).map((track) => track.videoId) }),
+    /** One song's Play next / Add to queue in the room, from its ⋮: two deliberate taps, so nothing is asked. */
+    queueSong: (track: MusicTrack, placement: "next" | "last") => insert([track], placement, track.title),
+    playTracks,
+    /** One song, on its own. */
+    playSong: (track: MusicTrack) => playTracks([track], track.title),
+    /** A list from the song tapped in it; only that song goes into the queue when asked to. */
+    playFrom: (tracks: MusicTrack[], from: number, title: string) =>
+      play({ title, videoIds: tracks.slice(from).map((track) => track.videoId) }, tracks.slice(from, from + 1), tracks[from]?.title),
     openAlbum: (album: MusicAlbum) => open(`album/${encodeURIComponent(album.browseId)}`),
     openArtist: (artist: MusicArtist) => open(`artist/${encodeURIComponent(artist.channelId)}`),
     openGenre: (genre: MusicGenre) => open(`genre/${encodeURIComponent(genre.id)}`),
@@ -91,9 +106,9 @@ function QueueInRoom({ music, tracks, title }: { music: RoomMusic; tracks: Music
 }
 
 /** Plays a playlist's songs in the room in a random order, as its queue. */
-function ShuffleInRoom({ roomName, tracks, title, onPlay }: { roomName: string; tracks: MusicTrack[]; title: string; onPlay: (tracks: MusicTrack[], from: number, title: string) => void }) {
+function ShuffleInRoom({ roomName, tracks, title, onPlay }: { roomName: string; tracks: MusicTrack[]; title: string; onPlay: (tracks: MusicTrack[], title: string) => void }) {
   const { t } = useI18n();
-  return <Button size="lg" leadingIcon={<Shuffle />} onClick={() => onPlay(shuffledCopy(tracks), 0, title)}>{t("roomShuffleIn", { room: roomName })}</Button>;
+  return <Button size="lg" leadingIcon={<Shuffle />} onClick={() => onPlay(shuffledCopy(tracks), title)}>{t("roomShuffleIn", { room: roomName })}</Button>;
 }
 
 function StationButton({ icon, title, hint, onPlay }: { icon: ReactNode; title: string; hint: string; onPlay: () => void }) {
@@ -173,7 +188,7 @@ function HomeView({ music, roomName, queue, onReplay, playingKey }: { music: Roo
       {data.recent.length ? <section className="music-shelf">
         <SectionHeader title={t("musicRecent")} level={2} description={t("roomTapToPlay", { room: roomName })} />
         <MusicTrackList menu={false} onQueue={music.queueSong} tracks={data.recent.slice(0, 12)} playingId={null}
-          onPlay={(track) => music.play({ title: track.title, videoIds: [track.videoId] })} />
+          onPlay={music.playSong} />
       </section> : null}
     </> : null}
     {genres.data?.length ? <section className="music-shelf">
@@ -195,7 +210,7 @@ function SearchView({ music, query, exact, roomName }: { music: RoomMusic; query
     {correction}
     {found.tracks.length ? <section className="music-shelf">
       <SectionHeader title={t("musicSongs")} level={2} description={t("roomTapToPlay", { room: roomName })} />
-      <MusicTrackList menu={false} onQueue={music.queueSong} tracks={found.tracks} playingId={null} onPlay={(track) => music.play({ title: track.title, videoIds: [track.videoId] })} />
+      <MusicTrackList menu={false} onQueue={music.queueSong} tracks={found.tracks} playingId={null} onPlay={music.playSong} />
     </section> : null}
     <MusicShelf title={t("musicArtists")} count={found.artists.length}>
       {found.artists.map((artist) => <MusicArtistCard key={artist.channelId} artist={artist} onOpen={music.openArtist} />)}
@@ -232,14 +247,14 @@ function DetailView({ music, kind, id, roomName }: { music: RoomMusic; kind: str
   const tap = (tracks: MusicTrack[], title: string) => <>
     <p className="room-music__hint">{t("roomTapToPlay", { room: roomName })}</p>
     <MusicTrackList menu={false} onQueue={music.queueSong} tracks={tracks} playingId={null} numbered={loaded.kind === "album"}
-      albumArtist={loaded.kind === "album" ? loaded.page.artist : undefined} onPlay={(_track, index) => music.playTracks(tracks, index, title)} />
+      albumArtist={loaded.kind === "album" ? loaded.page.artist : undefined} onPlay={(_track, index) => music.playFrom(tracks, index, title)} />
   </>;
   switch (loaded.kind) {
     case "album": {
       const album = loaded.page;
       return <>
         <MusicDetailHeader art={album.thumbnail} title={album.title} detail={[album.artist, albumDetail(album, t, false)].filter(Boolean).join(" · ")}>
-          <PlayInRoom roomName={roomName} onClick={() => music.play({ title: album.title, seed: { kind: "album", browseId: album.browseId } })} />
+          <PlayInRoom roomName={roomName} onClick={() => music.play({ title: album.title, seed: { kind: "album", browseId: album.browseId } }, album.tracks)} />
           <QueueInRoom music={music} tracks={album.tracks} title={album.title} />
         </MusicDetailHeader>
         {tap(album.tracks, album.title)}
@@ -270,7 +285,7 @@ function DetailView({ music, kind, id, roomName }: { music: RoomMusic; kind: str
       const playlist = loaded.page;
       return <>
         <MusicDetailHeader art={playlist.thumbnail || null} title={playlist.title}>
-          {playlist.tracks.length ? <PlayInRoom roomName={roomName} onClick={() => music.playTracks(playlist.tracks, 0, playlist.title)} /> : null}
+          {playlist.tracks.length ? <PlayInRoom roomName={roomName} onClick={() => music.playTracks(playlist.tracks, playlist.title)} /> : null}
           {playlist.tracks.length > 1 ? <ShuffleInRoom roomName={roomName} tracks={playlist.tracks} title={playlist.title} onPlay={music.playTracks} /> : null}
           <QueueInRoom music={music} tracks={playlist.tracks} title={playlist.title} />
         </MusicDetailHeader>
@@ -283,7 +298,7 @@ function DetailView({ music, kind, id, roomName }: { music: RoomMusic; kind: str
         <MusicDetailHeader art={playlist.thumbnail} title={playlist.title} detail={playlist.subtitle}>
           {/* Its songs as the room's queue, in order, so the queue shows what comes next; a station like it follows. */}
           <PlayInRoom roomName={roomName} onClick={() => playlist.tracks.length
-            ? music.playTracks(playlist.tracks, 0, playlist.title)
+            ? music.playTracks(playlist.tracks, playlist.title)
             : music.play({ title: playlist.title, seed: { kind: "playlist", playlistId: playlist.playlistId } })} />
           {playlist.tracks.length > 1 ? <ShuffleInRoom roomName={roomName} tracks={playlist.tracks} title={playlist.title} onPlay={music.playTracks} /> : null}
           <QueueInRoom music={music} tracks={playlist.tracks} title={playlist.title} />
@@ -299,22 +314,22 @@ function DetailView({ music, kind, id, roomName }: { music: RoomMusic; kind: str
  * every song, album, playlist, artist and station starts there through the
  * room's queue. `path` is what follows `/room/<room>/music/`.
  */
-export function RoomMusicTab({ roomName, homeRoom, path, onCommand, playingKey, current }: { roomName: string; homeRoom: string; path: string[]; onCommand: RoomCommand; playingKey: string; current?: RoomCurrent | null }) {
+export function RoomMusicTab({ roomName, homeRoom, path, onCommand, ask, playingKey, current }: { roomName: string; homeRoom: string; path: string[]; onCommand: RoomCommand; ask: RoomAsk; playingKey: string; current?: RoomCurrent | null }) {
   const location = useLocation();
   const [queue, setQueue] = useState<RoomQueue | null | undefined>(undefined);
   const loadQueue = useCallback(() => { roomApi.queue(roomName).then(setQueue, () => setQueue(undefined)); }, [roomName]);
   useEffect(loadQueue, [loadQueue]);
-  const music = useRoomMusic(roomName, homeRoom, onCommand, loadQueue);
+  const music = useRoomMusic(roomName, homeRoom, onCommand, ask, loadQueue);
   const params = new URLSearchParams(location.search);
   const query = path[0] === "search" ? params.get("q")?.trim() ?? "" : "";
-  const replay = () => void onCommand(roomName, "play", () => roomApi.replayQueue(roomName));
+  const replay = () => ask({ title: queue?.title, play: () => void onCommand(roomName, "play", () => roomApi.replayQueue(roomName)) });
   const [kind, id] = path;
   return <div className="room-music">
     <RoomSearchBox value={query} placeholder={music.t("musicSearchPlaceholder")} onSearch={(text) => music.search(text)} />
     {music.failure ? <Alert variant="danger" role="alert" className="room-tab__failure">{music.failure}</Alert> : null}
     {music.notice ? <Alert variant="success" className="room-tab__notice">{music.notice}</Alert> : null}
     {kind === "search" && query ? <SearchView music={music} query={query} exact={params.get("exact") === "1"} roomName={roomName} />
-      : kind === "queue" ? <RoomMusicQueue roomName={roomName} playingId={null} current={current} onPlaySongs={music.playTracks} onQueueSong={music.queueSong} />
+      : kind === "queue" ? <RoomMusicQueue roomName={roomName} playingId={null} current={current} onPlaySongs={music.playFrom} onQueueSong={music.queueSong} />
       : kind && id && ["album", "artist", "genre", "playlist", "mine"].includes(kind) ? <DetailView music={music} kind={kind} id={decodeURIComponent(id)} roomName={roomName} />
       : <HomeView music={music} roomName={roomName} queue={queue} onReplay={replay} playingKey={playingKey} />}
   </div>;

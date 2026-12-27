@@ -29,7 +29,7 @@ type Row = { kind: "heading"; key: string; title: string; hint?: string } | { ki
 type Props = {
   api: YtZeroApi; roomApi: RoomApi; roomName: string; t: Translate; language: Language; visible: boolean;
   pages: RoomTubePage[]; onOpen: (page: RoomTubePage) => void; onBack: () => void;
-  onPlay: (request: RoomVideoRequest) => void;
+  onPlay: (request: RoomVideoRequest, title?: string) => void;
 };
 
 /**
@@ -150,7 +150,7 @@ function TubeRows({ rows, header, t, language, source, onPlayVideo, onOpenChanne
 type PageProps<P> = {
   api: YtZeroApi; page: P; roomName: string; t: Translate; language: Language;
   source: (url: string | null | undefined) => ImageSourcePropType | null;
-  onPlay: (request: RoomVideoRequest) => void; onPlayVideo: (video: Video) => void;
+  onPlay: (request: RoomVideoRequest, title?: string) => void; onPlayVideo: (video: Video) => void;
 };
 
 /**
@@ -194,7 +194,7 @@ function PlaylistPage({ api, page, roomName, t, language, source, onPlay, onPlay
   else if (!videos.data) rows.push({ kind: "loading", key: "loading" });
   else if (!videos.data.length) rows.push({ kind: "note", key: "none", text: t("roomPlaylistEmpty") });
   else {
-    rows.push({ kind: "actions", key: "actions", actions: [{ label: fillRoom(t("roomPlayIn"), { room: roomName }), primary: true, onPress: () => onPlay({ kind: "playlist", playlistId: page.id }) }] });
+    rows.push({ kind: "actions", key: "actions", actions: [{ label: fillRoom(t("roomPlayIn"), { room: roomName }), primary: true, onPress: () => onPlay({ kind: "playlist", playlistId: page.id }, page.title) }] });
     videos.data.forEach((video) => rows.push({ kind: "video", key: video.video_id, video }));
   }
   return <TubeRows rows={rows} t={t} language={language} source={source} onPlayVideo={onPlayVideo} />;

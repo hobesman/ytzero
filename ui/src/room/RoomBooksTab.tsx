@@ -6,6 +6,7 @@ import { Alert, Button, EmptyState, List, ListRow, MenuLoading, ProgressBar, Sec
 import { MusicArtwork, MusicCard, MusicDetailHeader, MusicNote, useMusicData } from "../music/MusicParts";
 import { roomBooksApi, type RoomBook, type RoomBookSummary, type RoomCurrent, type RoomLibrarySort } from "./roomApi";
 import { clockDuration, roomPath } from "./roomState";
+import type { RoomAsk } from "./RoomReplaceSheet";
 import type { RoomCommand } from "./useRoomState";
 import { RoomSearchBox } from "./RoomSearchBox";
 import { CONTINUE_AFTER_STOP_MS, CONTINUE_REFRESH_MS, withPlayingBook } from "./roomBooksLive";
@@ -31,21 +32,22 @@ function BookCard({ book, onOpen }: { book: RoomBookSummary; onOpen: (book: Room
 }
 
 /** Starting a book in the room: queues it for the room and has the Echo play it, shown as pending until it does. */
-function useRoomBook(roomName: string, onCommand: RoomCommand) {
+function useRoomBook(roomName: string, onCommand: RoomCommand, ask: RoomAsk) {
   const { t } = useI18n();
   const [failure, setFailure] = useState<string | null>(null);
-  const play = useCallback((bookId: string, chapter?: number) => {
+  const start = useCallback((bookId: string, chapter?: number) => {
     setFailure(null);
     void onCommand(roomName, "play", async () => {
       const answer = await roomBooksApi.play(roomName, { bookId, ...(chapter === undefined ? {} : { chapter }) });
       if (answer.error) throw new Error(answer.error);
     }).then((error) => { if (error) setFailure(t("roomCommandFailed", { room: roomName, error })); });
   }, [onCommand, roomName, t]);
+  const play = (book: { id: string; title: string }, chapter?: number) => ask({ title: book.title, play: () => start(book.id, chapter) });
   return { play, failure };
 }
 
 function BookView({ bookId, roomName, play, playingChapter }: {
-  bookId: string; roomName: string; play: (bookId: string, chapter?: number) => void;
+  bookId: string; roomName: string; play: (book: { id: string; title: string }, chapter?: number) => void;
   /** The chapter the room's Echo is playing, when it plays this book. */
   playingChapter: number | null;
 }) {
@@ -60,7 +62,7 @@ function BookView({ bookId, roomName, play, playingChapter }: {
   return <>
     <MusicDetailHeader art={roomBooksApi.coverUrl(data.id)} title={data.title}
       detail={[data.author, series, bookLength(data.duration, t)].filter(Boolean).join(" · ")}>
-      <Button size="lg" variant="primary" leadingIcon={<Play />} onClick={() => play(data.id)}>
+      <Button size="lg" variant="primary" leadingIcon={<Play />} onClick={() => play(data)}>
         {saved === null ? t("roomPlayIn", { room: roomName }) : t("roomBookResumeIn", { room: roomName, time: clockDuration(saved * 1000) })}
       </Button>
     </MusicDetailHeader>
@@ -71,7 +73,7 @@ function BookView({ bookId, roomName, play, playingChapter }: {
         {data.chapters.map((chapter) => <ListRow key={chapter.index} className={`room-books__chapter${chapter.index === current ? " room-books__chapter--current" : ""}`}
           title={chapter.title || t("roomBookChapterNumber", { number: chapter.index + 1 })}
           description={[clockDuration(chapter.start * 1000), bookLength(chapter.end - chapter.start, t), chapter.index === current ? t("roomBookYouAreHere") : null].filter(Boolean).join(" · ")}
-          actions={<Button size="lg" leadingIcon={<Play />} onClick={() => play(data.id, chapter.index)}>{t("roomPlayIn", { room: roomName })}</Button>} />)}
+          actions={<Button size="lg" leadingIcon={<Play />} onClick={() => play(data, chapter.index)}>{t("roomPlayIn", { room: roomName })}</Button>} />)}
       </List>
     </section> : null}
   </>;
@@ -137,8 +139,8 @@ function PlayingBookCard({ roomName, current, onOpen }: { roomName: string; curr
  * A book starts by being queued for the room, then "ask hoban books to play
  * my book" is typed to the Echo, the way the music tab's queue works.
  */
-export function RoomBooksTab({ roomName, homeRoom, path, onCommand, current }: {
-  roomName: string; homeRoom: string; path: string[]; onCommand: RoomCommand;
+export function RoomBooksTab({ roomName, homeRoom, path, onCommand, ask, current }: {
+  roomName: string; homeRoom: string; path: string[]; onCommand: RoomCommand; ask: RoomAsk;
   /** What the room plays now, when it's a book. */
   current: RoomCurrent | null;
 }) {
@@ -153,7 +155,7 @@ export function RoomBooksTab({ roomName, homeRoom, path, onCommand, current }: {
   const chooseSort = (next: RoomLibrarySort) => navigate(`${roomPath(homeRoom, "books")}${next === "newest" ? "" : `?sort=${next}`}`, { replace: true });
   const status = useMusicData(roomBooksApi.status);
   const continuing = useMusicData(roomBooksApi.continueListening);
-  const { play, failure } = useRoomBook(roomName, onCommand);
+  const { play, failure } = useRoomBook(roomName, onCommand, ask);
   // The list is fetched again every so often while a book plays, and once its place is saved after it stops.
   const bookState = current?.origin === "books" ? `${current.book?.bookId ?? ""}:${current.state}` : "";
   const refreshContinuing = continuing.retry;
