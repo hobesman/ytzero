@@ -1,3 +1,4 @@
+import type { SearchCorrection } from "../../../shared/searchCorrection";
 import { http } from "../apiHttp";
 
 /** A song as the server's music routes return it. */
@@ -31,7 +32,10 @@ export type MusicPlaylistPage = MusicPlaylist & { tracks: MusicTrack[]; saved: b
 /** A playlist the profile made itself. */
 export type MusicUserPlaylist = { id: string; title: string; trackCount: number; thumbnail: string; createdAt: string; updatedAt: string };
 export type MusicUserPlaylistPage = MusicUserPlaylist & { tracks: MusicTrack[] };
-export type MusicSearchResults = { tracks: MusicTrack[]; albums: MusicAlbum[]; artists: MusicArtist[]; playlists: MusicPlaylist[] };
+export type MusicSearchResults = {
+  tracks: MusicTrack[]; albums: MusicAlbum[]; artists: MusicArtist[]; playlists: MusicPlaylist[];
+  correction?: SearchCorrection | null;
+};
 export type MusicLibrary = {
   liked: MusicTrack[]; recent: MusicTrack[]; albums: MusicAlbum[]; playlists: MusicUserPlaylist[]; savedPlaylists: MusicPlaylist[];
 };
@@ -64,7 +68,7 @@ const id = encodeURIComponent;
  * so listening never touches video history, progress or subscriptions.
  */
 export const musicApi = {
-  search: (q: string) => http<MusicSearchResults>(`/music/search?q=${id(q.trim())}`),
+  search: (q: string, exact = false) => http<MusicSearchResults>(`/music/search?q=${id(q.trim())}${exact ? "&exact=1" : ""}`),
   library: () => http<MusicLibrary>("/music/library"),
   album: (browseId: string) => http<MusicAlbumPage>(`/music/albums/${id(browseId)}`),
   artist: (channelId: string) => http<MusicArtistPage>(`/music/artists/${id(channelId)}`),

@@ -4,6 +4,7 @@ import { SidebarIcon } from "../components/SidebarIcon";
 import type { Translate } from "../i18n";
 import { PhoneChip } from "../phone/PhoneChip";
 import { PhoneSectionTitle } from "../phone/PhoneList";
+import { PhoneSearchCorrection } from "../phone/PhoneSearchCorrection";
 import { phoneColors, phoneType } from "../phone/phoneTheme";
 import { albumDetail, MusicAlbumCard, MusicArtistCard, MusicShelf } from "./MusicAlbumCard";
 import type { Language } from "../types";
@@ -118,13 +119,13 @@ export function MusicSearchScreen({ api, session, t, playingId, onOpen }: Screen
   const [searching, setSearching] = useState(false);
   const [failed, setFailed] = useState(false);
   const request = useRef(0);
-  const search = useCallback(async () => {
-    const q = query.trim();
+  const search = useCallback(async (typed = query, exact = false) => {
+    const q = typed.trim();
     if (!q) return;
     const id = ++request.current;
     setSearching(true); setFailed(false); setResults(null);
     try {
-      const found = await api.search(q);
+      const found = await api.search(q, exact);
       if (id === request.current) setResults(found);
     } catch {
       if (id === request.current) setFailed(true);
@@ -162,6 +163,7 @@ export function MusicSearchScreen({ api, session, t, playingId, onOpen }: Screen
     </View>
     {searching ? <ActivityIndicator style={styles.loading} color={phoneColors.text} accessibilityLabel={t("searchLoading")} /> : null}
     {failed ? <Note text={t("musicSearchFailed")} action={t("musicRetry")} onAction={() => void search()} /> : null}
+    {results?.correction ? <PhoneSearchCorrection correction={results.correction} t={t} onExact={(asked) => { setQuery(asked); void search(asked, true); }} /> : null}
     {empty ? <Note text={t("musicNoResults")} /> : null}
     <FlatList data={results?.tracks ?? []} keyExtractor={(track) => track.videoId} keyboardShouldPersistTaps="handled" ListHeaderComponent={header}
       renderItem={({ item }) => <MusicTrackRow api={api} track={item} active={item.videoId === playingId} onPress={start} />} />

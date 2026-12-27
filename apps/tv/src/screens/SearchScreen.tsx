@@ -14,11 +14,12 @@ import { TvButton } from "../components/TvButton";
 import { TvPageHeading } from "../components/TvPageHeading";
 import { TvChannelShelf } from "../components/TvChannelShelf";
 import { VideoCard } from "../components/VideoCard";
+import type { SearchCorrection } from "../../../../shared/searchCorrection";
 import type { VideoActionOptions } from "../components/TvVideoActionMenu";
 import { gridRows } from "../gridRows";
 import { tvVerticalListPerformance } from "../listPerformance";
 
-type Results = { videos: Video[]; channels: Channel[] };
+type Results = { videos: Video[]; channels: Channel[]; correction?: SearchCorrection };
 const empty: Results = { videos: [], channels: [] };
 const videoKey = (video: Video) => video.video_id;
 type ResultSource = "local" | "youtube";
@@ -26,6 +27,7 @@ type SearchRow =
   | { key: string; kind: "title"; label: string }
   | { key: string; kind: "channels"; channels: Channel[] }
   | { key: string; kind: "videos"; source: ResultSource; items: Array<{ item: Video; index: number }> }
+  | { key: string; kind: "correction"; correction: SearchCorrection }
   | { key: string; kind: "busy" }
   | { key: string; kind: "error" }
   | { key: string; kind: "more" }
@@ -70,7 +72,7 @@ export function SearchScreen({ api, t, language, focusRequest, profileFocusTarge
     return focusWhenReady(searchTarget, () => { focusHandled.current = focusRequest; });
   }, [allowed, focusRequest, searchTarget]);
 
-  const runSearch = useCallback((candidate: string) => {
+  const runSearch = useCallback((candidate: string, exact = false) => {
     const q = candidate.trim();
     if (!q || openingRef.current) return;
     const id = ++request.current;
@@ -82,7 +84,7 @@ export function SearchScreen({ api, t, language, focusRequest, profileFocusTarge
       setLocal(result); setHasMore(result.hasMore);
     }).catch(() => { if (id === request.current) setLocalError(true); })
       .finally(() => { if (id === request.current) setLocalBusy(false); });
-    void api.searchYoutube(q).then((result) => { if (id === request.current) setYoutube(result); })
+    void api.searchYoutube(q, exact).then((result) => { if (id === request.current) setYoutube(result); })
       .catch(() => { if (id === request.current) setYoutubeError(true); })
       .finally(() => { if (id === request.current) setYoutubeBusy(false); });
   }, [api]);
@@ -139,6 +141,7 @@ export function SearchScreen({ api, t, language, focusRequest, profileFocusTarge
   const rows = useMemo(() => {
     if (!query) return [{ key: "empty:start", kind: "empty", started: false } satisfies SearchRow];
     const result: SearchRow[] = [];
+    if (youtube.correction) result.push({ key: "correction", kind: "correction", correction: youtube.correction });
     const appendSection = (source: ResultSource, label: string, data: Results, busy: boolean, error: boolean) => {
       if (!busy && !error && data.videos.length === 0 && data.channels.length === 0) return;
       result.push({ key: `${source}:title`, kind: "title", label });
@@ -158,7 +161,7 @@ export function SearchScreen({ api, t, language, focusRequest, profileFocusTarge
       result.push({ key: "empty:results", kind: "empty", started: true });
     }
     return result;
-  }, [columns, hasMore, local, localBusy, localError, query, remote, t, youtubeBusy, youtubeError]);
+  }, [columns, hasMore, local, localBusy, localError, query, remote, t, youtube.correction, youtubeBusy, youtubeError]);
   const thumbnailSource = useCallback((thumbnail: string) => api.thumbnailSource(thumbnail), [api]);
   const clear = useCallback(() => {
     request.current++;
@@ -194,6 +197,8 @@ export function SearchScreen({ api, t, language, focusRequest, profileFocusTarge
         thumbnailSource={thumbnailSource(video.thumbnail)} channelSource={video.channel_thumbnail ? thumbnailSource(video.channel_thumbnail) : undefined}
         viewsLabel={t("views")} onPress={() => void open(video)} onLongPress={() => void open(video, true)} />;
     })}</View>;
+    if (row.kind === "correction") return <View style={styles.status}><Text accessibilityLiveRegion="polite" style={styles.hint}>{t("searchCorrected").replace("{shown}", () => row.correction.shown)}</Text>
+      <TvButton deferPress label={t("searchInsteadFor").replace("{asked}", () => row.correction.asked)} onPress={() => { setText(row.correction.asked); runSearch(row.correction.asked, true); }} /></View>;
     if (row.kind === "busy") return <View style={styles.status}><ActivityIndicator size="small" color={colors.textMuted} /><Text style={styles.hint}>{t("searchLoading")}</Text></View>;
     if (row.kind === "error") return <View style={styles.status}><Text accessibilityLiveRegion="polite" style={styles.error}>{t("searchError")}</Text><TvButton label={t("tryAgain")} onPress={() => runSearch(query)} /></View>;
     if (row.kind === "more") return <TVFocusGuideView destinations={pagination.destinations}><TvButton ref={pagination.buttonRef}

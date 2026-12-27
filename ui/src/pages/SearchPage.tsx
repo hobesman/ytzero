@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import "./SearchPage.css";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Search, ShieldBan } from "lucide-react";
 import { api, type Channel, type ChannelSearchResult, type SearchResult, type Video } from "../api";
 import { useI18n } from "../i18n";
@@ -13,6 +13,9 @@ import { EmptyState, RevealList } from "../components/ui";
 import { searchResultVideo } from "../searchResultVideo";
 import SearchResultsHeading from "../components/SearchResultsHeading";
 import SearchPlaylistResults from "../components/SearchPlaylistResults";
+import SearchCorrectionNote from "../components/SearchCorrectionNote";
+import type { SearchCorrection } from "../../../shared/searchCorrection";
+import { searchPath } from "../searchMode";
 import type { PlaylistSearchResult } from "../searchPlaylists";
 
 function normalizeSearchText(value: string) {
@@ -26,13 +29,16 @@ function normalizeSearchText(value: string) {
 export default function SearchPage({ onPlay, hideExternalSearch = false, musicAvailable = true }: { onPlay: (video: Video) => void; hideExternalSearch?: boolean; musicAvailable?: boolean }) {
   const { t } = useI18n();
   const [params] = useSearchParams();
+  const navigate = useNavigate();
   const q = params.get("q")?.trim() ?? "";
+  const exact = params.get("exact") === "1";
   useDocumentTitle(q || t("searchTitle"));
   const [videos, setVideos] = useState<Video[]>([]);
   const [localChannels, setLocalChannels] = useState<Channel[]>([]);
   const [ytResults, setYtResults] = useState<SearchResult[]>([]);
   const [ytChannels, setYtChannels] = useState<ChannelSearchResult[]>([]);
   const [ytPlaylists, setYtPlaylists] = useState<PlaylistSearchResult[]>([]);
+  const [correction, setCorrection] = useState<SearchCorrection | null>(null);
   const [localLoading, setLocalLoading] = useState(false);
   const [localLoadingMore, setLocalLoadingMore] = useState(false);
   const [localResultsExpanded, setLocalResultsExpanded] = useState(false);
@@ -85,15 +91,20 @@ export default function SearchPage({ onPlay, hideExternalSearch = false, musicAv
     const show = (results: SearchResult[], channels: ChannelSearchResult[], playlists: PlaylistSearchResult[]) => {
       setYtResults(results); setYtChannels(channels); setYtPlaylists(playlists);
     };
+    setCorrection(null);
     if (!q || hideExternalSearch) { show([], [], []); return; }
     let cancelled = false;
     setYtLoading(true);
-    api.youtubeSearch(q)
-      .then((result) => { if (!cancelled) show(result.results, result.channels, result.playlists ?? []); })
+    api.youtubeSearch(q, exact)
+      .then((result) => {
+        if (cancelled) return;
+        show(result.results, result.channels, result.playlists ?? []);
+        setCorrection(result.correction ?? null);
+      })
       .catch(() => { if (!cancelled) show([], [], []); })
       .finally(() => { if (!cancelled) setYtLoading(false); });
     return () => { cancelled = true; };
-  }, [q, hideExternalSearch]);
+  }, [q, exact, hideExternalSearch]);
 
   if (!q) {
     return <EmptyState icon={<Search />} title={t("searchPlaceholder")} />;
@@ -158,6 +169,7 @@ export default function SearchPage({ onPlay, hideExternalSearch = false, musicAv
 
       {!hideExternalSearch && (
         <section className="search-results-section">
+          <SearchCorrectionNote correction={correction} onExact={(asked) => navigate(searchPath("videos", asked, true))} />
           {youtubeChannels.length > 0 && (
             <>
               <div className="search-results-header">{t("channels")}</div>
