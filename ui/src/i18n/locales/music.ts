@@ -79,6 +79,9 @@ const en = {
   searchModeSwitchToVideos: "Search videos instead",
   searchModeTryMusic: "Search music for “{query}”",
   searchModeTryVideos: "Search videos for “{query}”",
+  /** YouTube corrected the spelling searched for: what it shows, and the button that searches as typed. */
+  searchCorrected: "Showing results for “{shown}”.",
+  searchInsteadFor: "Search for “{asked}” instead",
 };
 
 type MusicMessages = typeof en;
@@ -105,6 +108,7 @@ const pl: MusicMessages = {
   musicYourPlaylists: "Twoje playlisty", musicSavedPlaylists: "Zapisane playlisty", musicRenamePlaylist: "Zmień nazwę", musicDeletePlaylistConfirm: "Usunąć „{name}”? Utwory zostaną tam, gdzie są poza nią.", musicPlaylistEmpty: "Brak utworów. Dodaj je opcją Dodaj do playlisty w menu dowolnego utworu.", musicRemoveFromPlaylist: "Usuń z playlisty", musicActionFailed: "Coś poszło nie tak. Spróbuj ponownie.", musicAddToPlaylist: "Dodaj do playlisty", musicAddedToPlaylist: "Dodano do: {name}", musicAlreadyInPlaylist: "Już jest w: {name}", musicAddedSongsToPlaylist: "Dodano do {name}: {songs}", musicAddedSongsSomeThere: "Dodano do {name}: {songs} (już na liście: {already})", musicPlaylistFullPartly: "Lista {name} jest pełna. Dodano: {songs}, reszta się nie zmieściła.",
   musicLevelling: "Wyrównuj głośność utworów", musicLevellingHint: "Ścisza głośne utwory do poziomu cichszych, tak jak YouTube.",
   searchModeVideosPlaceholder: "Szukaj filmów i kanałów", searchModeSwitchToMusic: "Szukaj w muzyce", searchModeSwitchToVideos: "Szukaj w filmach", searchModeTryMusic: "Szukaj „{query}” w muzyce", searchModeTryVideos: "Szukaj „{query}” w filmach",
+  searchCorrected: "Wyniki dla „{shown}”.", searchInsteadFor: "Szukaj zamiast tego „{asked}”",
 };
 
 const de: MusicMessages = {
@@ -129,6 +133,7 @@ const de: MusicMessages = {
   musicYourPlaylists: "Deine Playlists", musicSavedPlaylists: "Gespeicherte Playlists", musicRenamePlaylist: "Umbenennen", musicDeletePlaylistConfirm: "„{name}“ löschen? Die Songs bleiben überall sonst erhalten.", musicPlaylistEmpty: "Noch keine Songs. Füge sie im Menü eines Songs mit „Zur Playlist hinzufügen“ hinzu.", musicRemoveFromPlaylist: "Aus Playlist entfernen", musicActionFailed: "Etwas ist schiefgelaufen. Versuche es erneut.", musicAddToPlaylist: "Zur Playlist hinzufügen", musicAddedToPlaylist: "Zu {name} hinzugefügt", musicAlreadyInPlaylist: "Bereits in {name}", musicAddedSongsToPlaylist: "Zu {name} hinzugefügt: {songs}", musicAddedSongsSomeThere: "Zu {name} hinzugefügt: {songs} (schon enthalten: {already})", musicPlaylistFullPartly: "{name} ist voll. Hinzugefügt: {songs}, der Rest passte nicht mehr.",
   musicLevelling: "Lautstärke der Songs angleichen", musicLevellingHint: "Macht laute Songs leiser, damit sie zu leiseren passen – wie bei YouTube.",
   searchModeVideosPlaceholder: "Videos und Kanäle suchen", searchModeSwitchToMusic: "Stattdessen Musik suchen", searchModeSwitchToVideos: "Stattdessen Videos suchen", searchModeTryMusic: "„{query}“ in Musik suchen", searchModeTryVideos: "„{query}“ in Videos suchen",
+  searchCorrected: "Ergebnisse für „{shown}“.", searchInsteadFor: "Stattdessen nach „{asked}“ suchen",
 };
 
 const fr: MusicMessages = {
@@ -153,6 +158,7 @@ const fr: MusicMessages = {
   musicYourPlaylists: "Vos playlists", musicSavedPlaylists: "Playlists enregistrées", musicRenamePlaylist: "Renommer", musicDeletePlaylistConfirm: "Supprimer « {name} » ? Les titres restent ailleurs là où ils sont.", musicPlaylistEmpty: "Aucun titre pour l’instant. Ajoutez-en avec Ajouter à une playlist dans le menu d’un titre.", musicRemoveFromPlaylist: "Retirer de la playlist", musicActionFailed: "Un problème est survenu. Réessayez.", musicAddToPlaylist: "Ajouter à une playlist", musicAddedToPlaylist: "Ajouté à {name}", musicAlreadyInPlaylist: "Déjà dans {name}", musicAddedSongsToPlaylist: "Ajouté à {name} : {songs}", musicAddedSongsSomeThere: "Ajouté à {name} : {songs} (déjà dans la playlist : {already})", musicPlaylistFullPartly: "{name} est pleine. Ajouté : {songs} ; le reste n’a pas pu entrer.",
   musicLevelling: "Égaliser le volume des titres", musicLevellingHint: "Baisse les titres forts au niveau des plus doux, comme le fait YouTube.",
   searchModeVideosPlaceholder: "Rechercher des vidéos et des chaînes", searchModeSwitchToMusic: "Rechercher plutôt de la musique", searchModeSwitchToVideos: "Rechercher plutôt des vidéos", searchModeTryMusic: "Rechercher « {query} » dans la musique", searchModeTryVideos: "Rechercher « {query} » dans les vidéos",
+  searchCorrected: "Résultats pour « {shown} ».", searchInsteadFor: "Rechercher plutôt « {asked} »",
 };
 
 const es: MusicMessages = {
@@ -177,6 +183,7 @@ const es: MusicMessages = {
   musicYourPlaylists: "Tus listas", musicSavedPlaylists: "Listas guardadas", musicRenamePlaylist: "Cambiar nombre", musicDeletePlaylistConfirm: "¿Eliminar «{name}»? Las canciones siguen donde estén fuera de ella.", musicPlaylistEmpty: "Aún no hay canciones. Añádelas con Añadir a una lista en el menú de cualquier canción.", musicRemoveFromPlaylist: "Quitar de la lista", musicActionFailed: "Algo salió mal. Inténtalo de nuevo.", musicAddToPlaylist: "Añadir a una lista", musicAddedToPlaylist: "Añadida a {name}", musicAlreadyInPlaylist: "Ya está en {name}", musicAddedSongsToPlaylist: "Añadido a {name}: {songs}", musicAddedSongsSomeThere: "Añadido a {name}: {songs} (ya en la lista: {already})", musicPlaylistFullPartly: "{name} está llena. Añadido: {songs}; el resto no cabía.",
   musicLevelling: "Igualar el volumen de las canciones", musicLevellingHint: "Baja las canciones fuertes al nivel de las más suaves, como hace YouTube.",
   searchModeVideosPlaceholder: "Buscar vídeos y canales", searchModeSwitchToMusic: "Buscar música en su lugar", searchModeSwitchToVideos: "Buscar vídeos en su lugar", searchModeTryMusic: "Buscar «{query}» en música", searchModeTryVideos: "Buscar «{query}» en vídeos",
+  searchCorrected: "Mostrando resultados de «{shown}».", searchInsteadFor: "Buscar «{asked}» en su lugar",
 };
 
 const ptBR: MusicMessages = {
@@ -201,6 +208,7 @@ const ptBR: MusicMessages = {
   musicYourPlaylists: "Suas playlists", musicSavedPlaylists: "Playlists salvas", musicRenamePlaylist: "Renomear", musicDeletePlaylistConfirm: "Excluir “{name}”? As músicas continuam onde mais estiverem.", musicPlaylistEmpty: "Nenhuma música ainda. Adicione com Adicionar à playlist no menu de qualquer música.", musicRemoveFromPlaylist: "Remover da playlist", musicActionFailed: "Algo deu errado. Tente de novo.", musicAddToPlaylist: "Adicionar à playlist", musicAddedToPlaylist: "Adicionada a {name}", musicAlreadyInPlaylist: "Já está em {name}", musicAddedSongsToPlaylist: "Adicionado a {name}: {songs}", musicAddedSongsSomeThere: "Adicionado a {name}: {songs} (já na playlist: {already})", musicPlaylistFullPartly: "{name} está cheia. Adicionado: {songs}; o resto não coube.",
   musicLevelling: "Equalizar o volume das músicas", musicLevellingHint: "Abaixa as músicas mais altas para combinar com as mais baixas, como o YouTube faz.",
   searchModeVideosPlaceholder: "Buscar vídeos e canais", searchModeSwitchToMusic: "Buscar músicas em vez disso", searchModeSwitchToVideos: "Buscar vídeos em vez disso", searchModeTryMusic: "Buscar “{query}” em músicas", searchModeTryVideos: "Buscar “{query}” em vídeos",
+  searchCorrected: "Mostrando resultados para “{shown}”.", searchInsteadFor: "Buscar “{asked}” em vez disso",
 };
 
 const ru: MusicMessages = {
@@ -225,6 +233,7 @@ const ru: MusicMessages = {
   musicYourPlaylists: "Ваши плейлисты", musicSavedPlaylists: "Сохранённые плейлисты", musicRenamePlaylist: "Переименовать", musicDeletePlaylistConfirm: "Удалить «{name}»? Треки останутся там, где они есть ещё.", musicPlaylistEmpty: "Пока пусто. Добавляйте треки через «Добавить в плейлист» в меню любого трека.", musicRemoveFromPlaylist: "Убрать из плейлиста", musicActionFailed: "Что-то пошло не так. Попробуйте ещё раз.", musicAddToPlaylist: "Добавить в плейлист", musicAddedToPlaylist: "Добавлено в «{name}»", musicAlreadyInPlaylist: "Уже есть в «{name}»", musicAddedSongsToPlaylist: "Добавлено в «{name}»: {songs}", musicAddedSongsSomeThere: "Добавлено в «{name}»: {songs} (уже были: {already})", musicPlaylistFullPartly: "Плейлист «{name}» заполнен. Добавлено: {songs}, остальное не поместилось.",
   musicLevelling: "Выравнивать громкость песен", musicLevellingHint: "Делает громкие песни тише, чтобы они звучали наравне с тихими, как на YouTube.",
   searchModeVideosPlaceholder: "Поиск видео и каналов", searchModeSwitchToMusic: "Искать музыку", searchModeSwitchToVideos: "Искать видео", searchModeTryMusic: "Искать «{query}» в музыке", searchModeTryVideos: "Искать «{query}» в видео",
+  searchCorrected: "Показаны результаты по запросу «{shown}».", searchInsteadFor: "Искать вместо этого «{asked}»",
 };
 
 const ja: MusicMessages = {
@@ -249,6 +258,7 @@ const ja: MusicMessages = {
   musicYourPlaylists: "あなたのプレイリスト", musicSavedPlaylists: "保存したプレイリスト", musicRenamePlaylist: "名前を変更", musicDeletePlaylistConfirm: "「{name}」を削除しますか？曲はほかの場所に残ります。", musicPlaylistEmpty: "まだ曲がありません。曲のメニューの「プレイリストに追加」から追加できます。", musicRemoveFromPlaylist: "プレイリストから削除", musicActionFailed: "問題が発生しました。もう一度お試しください。", musicAddToPlaylist: "プレイリストに追加", musicAddedToPlaylist: "{name} に追加しました", musicAlreadyInPlaylist: "すでに {name} にあります", musicAddedSongsToPlaylist: "{name} に{songs}を追加しました", musicAddedSongsSomeThere: "{name} に{songs}を追加しました（{already}は追加済み）", musicPlaylistFullPartly: "{name} がいっぱいです。{songs}を追加し、残りは追加できませんでした。",
   musicLevelling: "曲の音量をそろえる", musicLevellingHint: "YouTube と同じように、音の大きい曲を静かな曲に合わせて下げます。",
   searchModeVideosPlaceholder: "動画とチャンネルを検索", searchModeSwitchToMusic: "音楽の検索に切り替え", searchModeSwitchToVideos: "動画の検索に切り替え", searchModeTryMusic: "「{query}」を音楽で検索", searchModeTryVideos: "「{query}」を動画で検索",
+  searchCorrected: "「{shown}」の検索結果を表示しています。", searchInsteadFor: "代わりに「{asked}」を検索",
 };
 
 const hu: MusicMessages = {
@@ -273,6 +283,7 @@ const hu: MusicMessages = {
   musicYourPlaylists: "Saját lejátszási listák", musicSavedPlaylists: "Mentett lejátszási listák", musicRenamePlaylist: "Átnevezés", musicDeletePlaylistConfirm: "Törlöd: „{name}”? A dalok máshol megmaradnak.", musicPlaylistEmpty: "Még nincs dal. Bármelyik dal menüjében a Hozzáadás lejátszási listához paranccsal adhatsz hozzá.", musicRemoveFromPlaylist: "Eltávolítás a listából", musicActionFailed: "Hiba történt. Próbáld újra.", musicAddToPlaylist: "Hozzáadás lejátszási listához", musicAddedToPlaylist: "Hozzáadva: {name}", musicAlreadyInPlaylist: "Már benne van: {name}", musicAddedSongsToPlaylist: "{songs} hozzáadva: {name}", musicAddedSongsSomeThere: "{songs} hozzáadva: {name} (már benne volt: {already})", musicPlaylistFullPartly: "{name} megtelt. {songs} hozzáadva, a többi nem fért el.",
   musicLevelling: "Dalok hangerejének kiegyenlítése", musicLevellingHint: "A hangos dalokat a halkabbakhoz igazítja, ahogy a YouTube is.",
   searchModeVideosPlaceholder: "Videók és csatornák keresése", searchModeSwitchToMusic: "Inkább zene keresése", searchModeSwitchToVideos: "Inkább videók keresése", searchModeTryMusic: "„{query}” keresése a zenék között", searchModeTryVideos: "„{query}” keresése a videók között",
+  searchCorrected: "Találatok erre: „{shown}”.", searchInsteadFor: "Keresés erre: „{asked}”",
 };
 
 export const musicMessages = { en, pl, de, fr, es, "pt-BR": ptBR, ru, ja, hu };

@@ -25,10 +25,10 @@ async function orNone(search: Promise<MusicPlaylist[]>, event: string): Promise<
 
 /** Featured and community playlists for a music search. A failure on one side
  * leaves only the other; songs still answer when both fail. */
-export async function searchMusicPlaylists(client: PlaylistSearchClient, userId: number, query: string, limit = 12): Promise<MusicPlaylist[]> {
+export async function searchMusicPlaylists(client: PlaylistSearchClient, userId: number, query: string, exact = false, limit = 12): Promise<MusicPlaylist[]> {
   const [featured, community] = await Promise.all([
-    orNone(client.searchPlaylists(userId, query), "music.search_playlists_failed"),
-    orNone(client.searchCommunityPlaylists(userId, query), "music.search_community_playlists_failed"),
+    orNone(client.searchPlaylists(userId, query, exact), "music.search_playlists_failed"),
+    orNone(client.searchCommunityPlaylists(userId, query, exact), "music.search_community_playlists_failed"),
   ]);
   return mergePlaylistResults(featured, community, limit);
 }

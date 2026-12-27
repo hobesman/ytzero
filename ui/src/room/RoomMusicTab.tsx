@@ -16,6 +16,8 @@ import { roomApi, type RoomCurrent, type RoomQueue, type RoomSeed } from "./room
 import { deviceTimeZone, roomPath, shuffledCopy } from "./roomState";
 import type { RoomCommand } from "./useRoomState";
 import { RoomSearchBox } from "./RoomSearchBox";
+import SearchCorrectionNote from "../components/SearchCorrectionNote";
+import { searchParams } from "../searchMode";
 import { RoomMusicQueue } from "./RoomQueueView";
 import "../pages/MusicPage.css";
 
@@ -69,7 +71,7 @@ function useRoomMusic(roomName: string, homeRoom: string, onCommand: RoomCommand
     openPlaylist: (playlist: MusicPlaylist) => open(`playlist/${encodeURIComponent(playlist.playlistId)}`),
     openMine: (playlist: MusicUserPlaylist) => open(`mine/${encodeURIComponent(playlist.id)}`),
     openQueue: () => open("queue"),
-    search: (query: string) => open(`search?q=${encodeURIComponent(query)}`),
+    search: (query: string, exact = false) => open(`search${searchParams(query, exact)}`),
   };
 }
 type RoomMusic = ReturnType<typeof useRoomMusic>;
@@ -181,14 +183,16 @@ function HomeView({ music, roomName, queue, onReplay, playingKey }: { music: Roo
   </>;
 }
 
-function SearchView({ music, query, roomName }: { music: RoomMusic; query: string; roomName: string }) {
+function SearchView({ music, query, exact, roomName }: { music: RoomMusic; query: string; exact: boolean; roomName: string }) {
   const { t } = music;
-  const results = useMusicData(useCallback(() => musicApi.search(query), [query]));
+  const results = useMusicData(useCallback(() => musicApi.search(query, exact), [exact, query]));
   if (results.failed) return <MusicNote text={t("musicSearchFailed")} onRetry={results.retry} />;
   const found = results.data;
   if (!found) return null;
-  if (!found.tracks.length && !found.albums.length && !found.artists.length && !found.playlists.length) return <MusicNote text={t("musicNoResults")} />;
+  const correction = <SearchCorrectionNote size="lg" correction={found.correction} onExact={(asked) => music.search(asked, true)} />;
+  if (!found.tracks.length && !found.albums.length && !found.artists.length && !found.playlists.length) return <>{correction}<MusicNote text={t("musicNoResults")} /></>;
   return <>
+    {correction}
     {found.tracks.length ? <section className="music-shelf">
       <SectionHeader title={t("musicSongs")} level={2} description={t("roomTapToPlay", { room: roomName })} />
       <MusicTrackList menu={false} onQueue={music.queueSong} tracks={found.tracks} playingId={null} onPlay={(track) => music.play({ title: track.title, videoIds: [track.videoId] })} />
@@ -301,14 +305,15 @@ export function RoomMusicTab({ roomName, homeRoom, path, onCommand, playingKey, 
   const loadQueue = useCallback(() => { roomApi.queue(roomName).then(setQueue, () => setQueue(undefined)); }, [roomName]);
   useEffect(loadQueue, [loadQueue]);
   const music = useRoomMusic(roomName, homeRoom, onCommand, loadQueue);
-  const query = path[0] === "search" ? new URLSearchParams(location.search).get("q")?.trim() ?? "" : "";
+  const params = new URLSearchParams(location.search);
+  const query = path[0] === "search" ? params.get("q")?.trim() ?? "" : "";
   const replay = () => void onCommand(roomName, "play", () => roomApi.replayQueue(roomName));
   const [kind, id] = path;
   return <div className="room-music">
-    <RoomSearchBox value={query} placeholder={music.t("musicSearchPlaceholder")} onSearch={music.search} />
+    <RoomSearchBox value={query} placeholder={music.t("musicSearchPlaceholder")} onSearch={(text) => music.search(text)} />
     {music.failure ? <Alert variant="danger" role="alert" className="room-tab__failure">{music.failure}</Alert> : null}
     {music.notice ? <Alert variant="success" className="room-tab__notice">{music.notice}</Alert> : null}
-    {kind === "search" && query ? <SearchView music={music} query={query} roomName={roomName} />
+    {kind === "search" && query ? <SearchView music={music} query={query} exact={params.get("exact") === "1"} roomName={roomName} />
       : kind === "queue" ? <RoomMusicQueue roomName={roomName} playingId={null} current={current} onPlaySongs={music.playTracks} onQueueSong={music.queueSong} />
       : kind && id && ["album", "artist", "genre", "playlist", "mine"].includes(kind) ? <DetailView music={music} kind={kind} id={decodeURIComponent(id)} roomName={roomName} />
       : <HomeView music={music} roomName={roomName} queue={queue} onReplay={replay} playingKey={playingKey} />}

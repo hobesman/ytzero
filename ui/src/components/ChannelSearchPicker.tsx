@@ -6,6 +6,8 @@ import { emit } from "../events";
 import { img } from "../img";
 import { useI18n } from "../i18n";
 import { Button, Dialog, IconButton, Input, List, ListRow, MenuLoading } from "./ui";
+import type { SearchCorrection } from "../../../shared/searchCorrection";
+import SearchCorrectionNote from "./SearchCorrectionNote";
 import "./ChannelSearchPicker.css";
 
 const SEARCH_DEBOUNCE_MS = 1_800;
@@ -14,6 +16,9 @@ export default function ChannelSearchPicker({ onAdded }: { onAdded?: (name: stri
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<ChannelSearchResult[]>([]);
+  const [correction, setCorrection] = useState<SearchCorrection | null>(null);
+  // The query to search as typed, after YouTube corrected it.
+  const [exactQuery, setExactQuery] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [addingId, setAddingId] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -37,6 +42,8 @@ export default function ChannelSearchPicker({ onAdded }: { onAdded?: (name: stri
   useEffect(() => {
     if (!open) return;
     const value = query.trim();
+    const exact = value === exactQuery;
+    setCorrection(null);
     if (value.length < 2) {
       setResults([]);
       setLoading(false);
@@ -44,13 +51,13 @@ export default function ChannelSearchPicker({ onAdded }: { onAdded?: (name: stri
     }
     setLoading(true);
     const timer = window.setTimeout(() => {
-      api.youtubeSearch(value)
-        .then((response) => setResults(response.channels))
+      api.youtubeSearch(value, exact)
+        .then((response) => { setResults(response.channels); setCorrection(response.correction ?? null); })
         .catch(() => setResults([]))
         .finally(() => setLoading(false));
-    }, SEARCH_DEBOUNCE_MS);
+    }, exact ? 0 : SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [open, query]);
+  }, [exactQuery, open, query]);
 
   const addChannel = async (channel: ChannelSearchResult, name?: string) => {
     setAddingId(channel.channelId);
@@ -81,6 +88,7 @@ export default function ChannelSearchPicker({ onAdded }: { onAdded?: (name: stri
             </div>
             {error && <div className="channel-search-error">{error}</div>}
             {hasSearchQuery && (loading || followedLoading) && <MenuLoading label={t("loading")} />}
+            {!loading && <SearchCorrectionNote correction={correction} onExact={setExactQuery} />}
             {results.length > 0 && !loading && !followedLoading && (
               <List className="channel-search-results">
                 {results.map((channel) => {
