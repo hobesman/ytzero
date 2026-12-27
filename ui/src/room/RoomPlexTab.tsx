@@ -6,6 +6,7 @@ import { Alert, Button, EmptyState, List, ListRow, MenuLoading, ProgressBar, Sec
 import { MusicArtwork, MusicCard, MusicDetailHeader, MusicNote, useMusicData } from "../music/MusicParts";
 import { roomPlexApi, type RoomCurrent, type RoomPlexItem, type RoomPlexLibrary, type RoomPlexRating, type RoomPlexShow, type RoomPlexSort, type RoomPlexSummary } from "./roomApi";
 import { clockDuration, roomPath } from "./roomState";
+import type { RoomAsk } from "./RoomReplaceSheet";
 import type { RoomCommand } from "./useRoomState";
 import { RoomSearchBox } from "./RoomSearchBox";
 import "./RoomPlexTab.css";
@@ -53,30 +54,31 @@ function PlexCard({ item, onOpen }: { item: RoomPlexSummary | RoomPlexItem; onOp
 }
 
 /** Starting a title in the room: the server notes it for the room and has the Echo ask Hoban Plex for it, shown as pending until it plays. */
-function useRoomPlex(roomName: string, onCommand: RoomCommand) {
+function useRoomPlex(roomName: string, onCommand: RoomCommand, ask: RoomAsk) {
   const { t } = useI18n();
   const [failure, setFailure] = useState<string | null>(null);
-  const play = useCallback((itemId: string, startSeconds?: number) => {
+  const start = useCallback((itemId: string, startSeconds?: number) => {
     setFailure(null);
     void onCommand(roomName, "play", async () => {
       const answer = await roomPlexApi.play(roomName, { itemId, ...(startSeconds === undefined ? {} : { startSeconds }) });
       if (answer.error) throw new Error(answer.error);
     }).then((error) => { if (error) setFailure(t("roomCommandFailed", { room: roomName, error })); });
   }, [onCommand, roomName, t]);
+  const play: Play = (item, startSeconds) => ask({ title: item.title, play: () => start(item.id, startSeconds) });
   return { play, failure };
 }
 
-type Play = (itemId: string, startSeconds?: number) => void;
+type Play = (item: { id: string; title: string }, startSeconds?: number) => void;
 
 /** The buttons for one movie or episode: play (or resume from its place) and, once started, from the start. */
 function PlayButtons({ item, roomName, play, size = "lg" }: { item: RoomPlexItem; roomName: string; play: Play; size?: "md" | "lg" }) {
   const { t } = useI18n();
   const resume = item.resumeAt > 0 ? item.resumeAt : null;
   return <>
-    <Button size={size} variant={size === "lg" ? "primary" : "secondary"} leadingIcon={<Play />} onClick={() => play(item.id)}>
+    <Button size={size} variant={size === "lg" ? "primary" : "secondary"} leadingIcon={<Play />} onClick={() => play(item)}>
       {resume === null ? t("roomPlayIn", { room: roomName }) : t("roomPlexResumeIn", { room: roomName, time: clockDuration(resume * 1000) })}
     </Button>
-    {resume !== null ? <Button size={size} variant="ghost" leadingIcon={<RotateCcw />} onClick={() => play(item.id, 0)}>{t("roomPlexStartOver")}</Button> : null}
+    {resume !== null ? <Button size={size} variant="ghost" leadingIcon={<RotateCcw />} onClick={() => play(item, 0)}>{t("roomPlexStartOver")}</Button> : null}
   </>;
 }
 
@@ -96,7 +98,7 @@ function MovieView({ item, roomName, play, playing }: { item: RoomPlexItem; room
         {item.chapters.map((chapter) => <ListRow key={chapter.index} className={`room-plex__row${at > 0 && chapter.index === current ? " room-plex__row--current" : ""}`}
           title={chapter.title || t("roomPlexChapterNumber", { number: chapter.index + 1 })}
           description={[clockDuration(chapter.start * 1000), titleLength(chapter.end - chapter.start, t)].join(" · ")}
-          actions={<Button size="lg" leadingIcon={<Play />} onClick={() => play(item.id, chapter.start)}>{t("roomPlayIn", { room: roomName })}</Button>} />)}
+          actions={<Button size="lg" leadingIcon={<Play />} onClick={() => play(item, chapter.start)}>{t("roomPlayIn", { room: roomName })}</Button>} />)}
       </List>
     </section> : null}
   </>;
@@ -112,7 +114,7 @@ function ShowView({ show, roomName, play, playingId }: { show: RoomPlexShow; roo
   const detail = [show.year, t("roomPlexEpisodes", { count: show.leafCount }), show.watched ? t("roomPlexWatched") : null];
   return <>
     <MusicDetailHeader art={roomPlexApi.posterUrl(show.id)} poster title={show.title} detail={detail.filter(Boolean).join(" · ")}>
-      {next ? <Button size="lg" variant="primary" leadingIcon={<Play />} onClick={() => play(next.id)}>
+      {next ? <Button size="lg" variant="primary" leadingIcon={<Play />} onClick={() => play(next)}>
         {t("roomPlexPlayNext", { episode: episodeCode(next, t) ?? next.title, room: roomName })}
       </Button> : null}
     </MusicDetailHeader>
@@ -209,8 +211,8 @@ function LibraryShelf({ libraries, libraryId, query, sort, rating, onChoose, onO
  * starts on the room's Echo by the server noting it for the room, then typing
  * "ask hoban plex to play my pick" to the Echo.
  */
-export function RoomPlexTab({ roomName, homeRoom, path, onCommand, current }: {
-  roomName: string; homeRoom: string; path: string[]; onCommand: RoomCommand;
+export function RoomPlexTab({ roomName, homeRoom, path, onCommand, ask, current }: {
+  roomName: string; homeRoom: string; path: string[]; onCommand: RoomCommand; ask: RoomAsk;
   /** What the room plays now, when it's from Plex. */
   current: RoomCurrent | null;
 }) {
@@ -223,7 +225,7 @@ export function RoomPlexTab({ roomName, homeRoom, path, onCommand, current }: {
   const rating = RATINGS.find((level) => level === params.get("rating")) ?? DEFAULT_RATING;
   const status = useMusicData(roomPlexApi.status);
   const deck = useMusicData(useCallback(() => roomPlexApi.onDeck(rating), [rating]));
-  const { play, failure } = useRoomPlex(roomName, onCommand);
+  const { play, failure } = useRoomPlex(roomName, onCommand, ask);
   // Plex moves a title along On Deck once its place is saved: fetched again when the room starts or stops one.
   const playingId = current?.origin === "movies" && current.state !== "finished" ? current.videoId ?? null : null;
   const refreshDeck = deck.retry;

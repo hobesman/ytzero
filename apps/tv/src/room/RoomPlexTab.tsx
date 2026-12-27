@@ -16,7 +16,7 @@ import { fillRoom } from "./roomMessages";
 /** A movie's or a show's page, kept by RoomApp so that Back closes it. */
 export type RoomPlexPage = { kind: "item"; id: string; title: string };
 
-type Play = (itemId: string, startSeconds?: number) => void;
+type Play = (item: { id: string; title: string }, startSeconds?: number) => void;
 
 type Props = {
   api: RoomApi; roomName: string; t: Translate; visible: boolean;
@@ -126,9 +126,9 @@ function Library({ api, query, libraryId, sort, rating, t, enabled, title, picke
 function playChips(item: RoomPlexItem, roomName: string, t: Translate, onPlay: Play) {
   const resume = item.resumeAt > 0 ? item.resumeAt : null;
   return [
-    { primary: true, onPress: () => onPlay(item.id),
+    { primary: true, onPress: () => onPlay(item),
       label: resume === null ? fillRoom(t("roomPlayIn"), { room: roomName }) : fillRoom(t("roomPlexResumeIn"), { room: roomName, time: clockDuration(resume * 1000) }) },
-    ...(resume !== null ? [{ label: t("roomPlexStartOver"), onPress: () => onPlay(item.id, 0) }] : []),
+    ...(resume !== null ? [{ label: t("roomPlexStartOver"), onPress: () => onPlay(item, 0) }] : []),
   ];
 }
 
@@ -157,7 +157,7 @@ function MoviePage({ api, item, roomName, t, onPlay, playing }: { api: RoomApi; 
     item.chapters.forEach((chapter) => rows.push(<RoomCoverRow key={`chapter:${chapter.index}`} icon="film" current={at > 0 && chapter.index === marked}
       title={chapter.title || fillRoom(t("roomPlexChapterNumber"), { number: chapter.index + 1 })}
       detail={[clockDuration(chapter.start * 1000), titleLength(chapter.end - chapter.start, t)].join(" · ")}
-      onPress={() => onPlay(item.id, chapter.start)} />));
+      onPress={() => onPlay(item, chapter.start)} />));
   }
   return list(rows);
 }
@@ -172,7 +172,7 @@ function ShowPage({ api, show, roomName, t, onPlay, playingId }: { api: RoomApi;
   const detail = [show.year, fillRoom(t("roomPlexEpisodes"), { count: show.leafCount }), show.watched ? t("roomPlexWatched") : null];
   const rows: ReactElement[] = [
     <RoomDetailHead key="head" icon="film" poster source={api.plexPoster(show.id)} title={show.title} detail={detail.filter(Boolean).join(" · ")}>
-      {next ? <RoomChips chips={[{ primary: true, onPress: () => onPlay(next.id),
+      {next ? <RoomChips chips={[{ primary: true, onPress: () => onPlay(next),
         label: fillRoom(t("roomPlexPlayNext"), { episode: episodeCode(next, t) ?? next.title, room: roomName }) }]} /> : null}
     </RoomDetailHead>,
   ];
@@ -188,8 +188,8 @@ function ShowPage({ api, show, roomName, t, onPlay, playingId }: { api: RoomApi;
       rows.push(<RoomCoverRow key={episode.id} icon="film" current={episode.id === (playingId ?? next?.id)}
         title={[episodeCode(episode, t), episode.title].filter(Boolean).join(" · ")}
         detail={[titleLength(episode.duration, t), ...marks].filter(Boolean).join(" · ")} progress={progress}
-        trailing={episode.resumeAt > 0 ? <PhoneChip label={t("roomPlexStartOver")} onPress={() => onPlay(episode.id, 0)} /> : undefined}
-        onPress={() => onPlay(episode.id)} />);
+        trailing={episode.resumeAt > 0 ? <PhoneChip label={t("roomPlexStartOver")} onPress={() => onPlay(episode, 0)} /> : undefined}
+        onPress={() => onPlay(episode)} />);
     });
   }
   return <View style={styles.screen}>

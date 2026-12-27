@@ -20,7 +20,7 @@ type Props = {
   /** What the room plays now. */
   current: RoomCurrent | null;
   pages: RoomBooksPage[]; onOpen: (page: RoomBooksPage) => void; onBack: () => void;
-  onPlay: (bookId: string, chapter?: number) => void;
+  onPlay: (book: { id: string; title: string }, chapter?: number) => void;
 };
 
 const list = (rows: ReactElement[]) => <FlatList data={rows} keyExtractor={(row) => String(row.key)} renderItem={({ item }) => item}
@@ -124,7 +124,7 @@ function Library({ api, query, sort, t, enabled, onSort, onOpen }: {
 
 /** A book: play it (from where it was left), or one of its chapters. */
 function BookPage({ api, bookId, roomName, t, onPlay, playingChapter }: {
-  api: RoomApi; bookId: string; roomName: string; t: Translate; onPlay: (bookId: string, chapter?: number) => void;
+  api: RoomApi; bookId: string; roomName: string; t: Translate; onPlay: (book: { id: string; title: string }, chapter?: number) => void;
   /** The chapter the room's Echo is playing, when it plays this book. */
   playingChapter: number | null;
 }) {
@@ -138,7 +138,7 @@ function BookPage({ api, bookId, roomName, t, onPlay, playingChapter }: {
   const rows: ReactElement[] = [
     <RoomDetailHead key="head" icon="book" source={api.bookCover(book.id)} title={book.title}
       detail={[book.author, series, titleLength(book.duration, t)].filter(Boolean).join(" · ")}>
-      <RoomChips chips={[{ primary: true, onPress: () => onPlay(book.id),
+      <RoomChips chips={[{ primary: true, onPress: () => onPlay(book),
         label: saved === null ? fillRoom(t("roomPlayIn"), { room: roomName }) : fillRoom(t("roomBookResumeIn"), { room: roomName, time: clockDuration(saved * 1000) }) }]} />
     </RoomDetailHead>,
   ];
@@ -148,7 +148,7 @@ function BookPage({ api, bookId, roomName, t, onPlay, playingChapter }: {
     book.chapters.forEach((chapter) => rows.push(<RoomCoverRow key={`chapter:${chapter.index}`} icon="book" current={chapter.index === marked}
       title={chapter.title || fillRoom(t("roomBookChapterNumber"), { number: chapter.index + 1 })}
       detail={[clockDuration(chapter.start * 1000), titleLength(chapter.end - chapter.start, t), chapter.index === marked ? t("roomBookYouAreHere") : null].filter(Boolean).join(" · ")}
-      onPress={() => onPlay(book.id, chapter.index)} />));
+      onPress={() => onPlay(book, chapter.index)} />));
   }
   return list(rows);
 }

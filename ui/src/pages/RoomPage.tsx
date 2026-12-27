@@ -12,6 +12,7 @@ import { RoomBooksTab } from "../room/RoomBooksTab";
 import { RoomPlexTab } from "../room/RoomPlexTab";
 import { RoomMusicTab } from "../room/RoomMusicTab";
 import { RoomNowPlaying, skillName, type SkillNames } from "../room/RoomNowPlaying";
+import { useRoomReplace } from "../room/RoomReplaceSheet";
 import { RoomSetup } from "../room/RoomSetup";
 import { RoomTimers } from "../room/RoomTimers";
 import { useRoomTimers } from "../room/useRoomTimers";
@@ -86,6 +87,7 @@ export default function RoomPage() {
 
   const room = findRoom(snapshot?.rooms ?? null, roomName);
   const display = roomDisplay(room);
+  const replace = useRoomReplace(room, room?.room ?? roomName);
   const control = controls[roomName.toLowerCase()] ?? null;
   const openPlaying = useOpenPlaying(homeRoom, display.kind === "playing" || display.kind === "paused" ? display.current : null, () => setLyrics(false));
   const idle = Boolean(homeRoom) && !setupOpen && isIdle(display, lastTouch, now, Boolean(control));
@@ -163,16 +165,17 @@ export default function RoomPage() {
             {skippedSongs}
             {openPlaying.notice ? <Alert variant="warning" role="status" className="room-tab__failure">{openPlaying.notice}</Alert> : null}
             {tab === "chat" ? <AiChatPanel isAdmin={false} size="lg" onActivity={touch} />
-              : tab === "music" ? <RoomMusicTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command}
+              : tab === "music" ? <RoomMusicTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command} ask={replace.ask}
               playingKey={room?.current ? `${room.current.title ?? ""}|${room.current.artist ?? ""}` : ""} current={room?.current ?? null} />
-              : tab === "videos" ? <RoomVideoTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command} />
-              : tab === "plex" ? <RoomPlexTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command} current={room?.current ?? null} />
-              : <RoomBooksTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command} current={room?.current ?? null} />}
+              : tab === "videos" ? <RoomVideoTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command} ask={replace.ask} />
+              : tab === "plex" ? <RoomPlexTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command} ask={replace.ask} current={room?.current ?? null} />
+              : <RoomBooksTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command} ask={replace.ask} current={room?.current ?? null} />}
           </div>
         </section>}
       </div>
     </>}
     {setup}
+    {replace.sheet}
   </div>;
 }
 
