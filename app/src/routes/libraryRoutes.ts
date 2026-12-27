@@ -105,7 +105,7 @@ api.get("/search/youtube", async (c) => {
   const q = c.req.query("q");
   if (!q?.trim()) return c.json({ results: [] });
   try {
-    const search = await searchYouTube(q.trim(), uid);
+    const search = await searchYouTube(q.trim(), uid, c.req.query("exact") === "1");
     const watched = await attachWatchedState(uid, search.results, (result) => result.videoId);
     const ids = watched.map((result) => result.videoId);
     const placeholders = ids.map(() => "?").join(",");
@@ -124,7 +124,7 @@ api.get("/search/youtube", async (c) => {
         downloads_allowed: downloadsAllowed,
         downloads_enabled: downloadsEnabled,
       })),
-      channels: search.channels, playlists: search.playlists,
+      channels: search.channels, playlists: search.playlists, correction: search.correction,
     });
   } catch (e) {
     return c.json({ error: e instanceof Error ? e.message : String(e) }, 502);

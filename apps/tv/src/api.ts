@@ -6,6 +6,7 @@ import type { TvBrowseDestination } from "./navigation";
 import type { PlaybackTicket } from "./types";
 import type { PlaybackPosition } from "./playback";
 import type { SponsorSegment } from "./sponsorBlock";
+import type { SearchCorrection } from "../../../shared/searchCorrection";
 import { matchingChannels, searchChannel, searchVideo, type YoutubeSearchChannel, type YoutubeSearchPlaylist, type YoutubeSearchVideo } from "./search";
 import { lowResource, smallThumbnailUrl } from "./lowResource";
 import type { PublicShare, PublicShareUpdate } from "./publicShareOptions";
@@ -232,11 +233,11 @@ export class YtZeroApi {
     return { videos: feed.videos, channels: matchingChannels(channels.channels, q), hasMore: feed.videos.length === feed.limit };
   }
 
-  async searchYoutube(q: string) {
+  async searchYoutube(q: string, exact = false): Promise<{ videos: Video[]; channels: Channel[]; playlists: YoutubeSearchPlaylist[]; correction?: SearchCorrection }> {
     const policy = await this.timedRequest<{ local_only: boolean }>("/child/status");
-    if (policy.local_only) return { videos: [], channels: [], playlists: [] as YoutubeSearchPlaylist[] };
-    const result = await this.timedRequest<{ results?: YoutubeSearchVideo[]; channels?: YoutubeSearchChannel[]; playlists?: YoutubeSearchPlaylist[] }>(`/search/youtube?q=${encodeURIComponent(q.trim())}`, {}, 45000);
-    return { videos: (result.results ?? []).map(searchVideo), channels: (result.channels ?? []).map(searchChannel), playlists: result.playlists ?? [] };
+    if (policy.local_only) return { videos: [], channels: [], playlists: [] };
+    const result = await this.timedRequest<{ results?: YoutubeSearchVideo[]; channels?: YoutubeSearchChannel[]; playlists?: YoutubeSearchPlaylist[]; correction?: SearchCorrection | null }>(`/search/youtube?q=${encodeURIComponent(q.trim())}${exact ? "&exact=1" : ""}`, {}, 45000);
+    return { videos: (result.results ?? []).map(searchVideo), channels: (result.channels ?? []).map(searchChannel), playlists: result.playlists ?? [], correction: result.correction ?? undefined };
   }
 
   channels(): Promise<{ channels: Channel[]; instance_has_data: boolean }> {

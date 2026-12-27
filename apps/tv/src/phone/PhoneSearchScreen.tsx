@@ -5,14 +5,16 @@ import { SidebarIcon } from "../components/SidebarIcon";
 import type { Translate } from "../i18n";
 import type { OpenVideo } from "../playbackQueue";
 import type { Channel, Language, Video } from "../types";
+import type { SearchCorrection } from "../../../../shared/searchCorrection";
 import { PhoneListRow } from "./PhoneList";
+import { PhoneSearchCorrection } from "./PhoneSearchCorrection";
 import { PhonePlaylistRow } from "./PhonePlaylistRow";
 import type { YoutubeSearchPlaylist } from "../search";
 import { PhoneVideoCard } from "./PhoneVideoCard";
 import { useOpenShort } from "./PhoneShorts";
 import { phoneColors, phoneType } from "./phoneTheme";
 
-type Row = { kind: "heading"; key: string; title: string } | { kind: "video"; key: string; video: Video } | { kind: "channel"; key: string; channel: Channel } | { kind: "playlist"; key: string; playlist: YoutubeSearchPlaylist } | { kind: "note"; key: string; text: string };
+type Row = { kind: "heading"; key: string; title: string } | { kind: "video"; key: string; video: Video } | { kind: "channel"; key: string; channel: Channel } | { kind: "playlist"; key: string; playlist: YoutubeSearchPlaylist } | { kind: "note"; key: string; text: string } | { kind: "correction"; key: string; correction: SearchCorrection };
 
 /** Searches the library and YouTube together, library results first. */
 export function PhoneSearchScreen({ api, language, t, onOpen, onOpenChannel, onOpenPlaylist, onVideoLongPress }: { api: YtZeroApi; language: Language; t: Translate; onOpen: OpenVideo; onOpenChannel: (channelId: string) => void;
@@ -30,15 +32,16 @@ export function PhoneSearchScreen({ api, language, t, onOpen, onOpenChannel, onO
     return cached;
   }, [api]);
 
-  const search = useCallback(async () => {
-    const q = query.trim();
+  const search = useCallback(async (typed = query, exact = false) => {
+    const q = typed.trim();
     if (!q) return;
     const id = ++request.current;
     setSearching(true);
     setRows([]);
-    const [local, youtube] = await Promise.allSettled([api.searchLocal(q), api.searchYoutube(q)]);
+    const [local, youtube] = await Promise.allSettled([api.searchLocal(q), api.searchYoutube(q, exact)]);
     if (id !== request.current) return;
     const next: Row[] = [];
+    if (youtube.status === "fulfilled" && youtube.value.correction) next.push({ kind: "correction", key: "correction", correction: youtube.value.correction });
     // Channels from the library first, then YouTube, without duplicates.
     const channels = new Map<string, Channel>();
     for (const result of [local, youtube]) if (result.status === "fulfilled") for (const channel of result.value.channels) if (!channels.has(channel.channel_id)) channels.set(channel.channel_id, channel);
@@ -83,6 +86,7 @@ export function PhoneSearchScreen({ api, language, t, onOpen, onOpenChannel, onO
             icon={source(item.channel.thumbnail) ? <Image source={source(item.channel.thumbnail)!} style={styles.channelAvatar} /> : undefined} />
         : item.kind === "playlist" ? <PhonePlaylistRow title={item.playlist.title} channelTitle={item.playlist.channelTitle} count={item.playlist.videoCount}
             thumbnail={source(item.playlist.thumbnail)} onPress={() => onOpenPlaylist(item.playlist)} />
+        : item.kind === "correction" ? <PhoneSearchCorrection correction={item.correction} t={t} onExact={(asked) => { setQuery(asked); void search(asked, true); }} />
         : item.kind === "note" ? <Text style={[styles.note, styles.rowNote]}>{item.text}</Text>
         : <PhoneVideoCard video={item.video} language={language} t={t} onPress={open} onLongPress={longPress}
             thumbnail={source(item.video.thumbnail)!} channelAvatar={source(item.video.channel_thumbnail)} />}

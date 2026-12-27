@@ -10,6 +10,8 @@ import { roomApi, type RoomVideoRequest } from "./roomApi";
 import type { RoomAsk } from "./RoomReplaceSheet";
 import type { RoomCommand } from "./useRoomState";
 import { RoomSearchBox } from "./RoomSearchBox";
+import SearchCorrectionNote from "../components/SearchCorrectionNote";
+import { searchParams } from "../searchMode";
 import { RoomRecentlyPlayed } from "./RoomQueueView";
 import { roomArtSource, roomPath } from "./roomState";
 import { RoomPlaylistShelf, RoomPlaylistVideos } from "./RoomPlaylists";
@@ -45,16 +47,17 @@ const searchPlayable = (result: SearchResult) => /\d/.test(result.duration ?? ""
  * any library video does; one YT Zero doesn't have is asked for by its title
  * and channel, which the skill finds with its own YouTube search.
  */
-function VideoSearchResults({ query, roomName, onPlay, onClear, onOpenPlaylist, onPlayPlaylist, channels }: {
-  query: string; roomName: string; onPlay: (result: SearchResult) => void; onClear: () => void;
+function VideoSearchResults({ query, exact, onExact, roomName, onPlay, onClear, onOpenPlaylist, onPlayPlaylist, channels }: {
+  query: string; exact: boolean; onExact: (asked: string) => void; roomName: string; onPlay: (result: SearchResult) => void; onClear: () => void;
   onOpenPlaylist: (playlistId: string) => void; onPlayPlaylist: (playlistId: string) => void;
   /** The channels above the videos, given YouTube's channel results once they arrive (null until then). */
   channels: (youtube: ChannelSearchResult[] | null) => ReactNode;
 }) {
   const { t } = useI18n();
-  const answer = useMusicData(useCallback(() => api.youtubeSearch(query), [query]));
+  const answer = useMusicData(useCallback(() => api.youtubeSearch(query, exact), [exact, query]));
   const results = { ...answer, data: answer.data ? answer.data.results.filter(searchPlayable).slice(0, 20) : null };
   return <>
+  <SearchCorrectionNote size="lg" correction={answer.data?.correction} onExact={onExact} />
   {channels(answer.data?.channels ?? null)}
   <section className="music-shelf">
     <SectionHeader title={t("roomVideoResults", { query })} level={2}
@@ -84,13 +87,14 @@ export function RoomVideoTab({ roomName, homeRoom, path, onCommand, ask }: { roo
   const navigate = useNavigate();
   const params = new URLSearchParams(location.search);
   const query = params.get("q")?.trim() ?? "";
+  const exact = params.get("exact") === "1";
   const playlistId = params.get("playlist") ?? "";
   // The tab's own address, which a channel view is opened from and goes back to: the
   // search stays in the address so leaving a channel lands back on its results.
   const tabPath = roomPath(homeRoom, "videos");
-  const withQuery = (base: string) => `${base}${query ? `?q=${encodeURIComponent(query)}` : ""}`;
-  const search = (text: string) => navigate(`${tabPath}${text ? `?q=${encodeURIComponent(text)}` : ""}`);
-  const openPlaylist = (id: string) => navigate(`${tabPath}?q=${encodeURIComponent(query)}&playlist=${encodeURIComponent(id)}`);
+  const withQuery = (base: string) => `${base}${query ? searchParams(query, exact) : ""}`;
+  const search = (text: string, asTyped = false) => navigate(`${tabPath}${text ? searchParams(text, asTyped) : ""}`);
+  const openPlaylist = (id: string) => navigate(`${tabPath}${searchParams(query, exact)}&playlist=${encodeURIComponent(id)}`);
   const openChannel = (channelId: string) => navigate(withQuery(roomPath(homeRoom, roomChannelTab(channelId))));
   const [failure, setFailure] = useState<string | null>(null);
   const inProgress = useMusicData(useCallback(() => api.inProgress().then((result) => result.videos.filter(playable).slice(0, 8)), []));
@@ -114,7 +118,7 @@ export function RoomVideoTab({ roomName, homeRoom, path, onCommand, ask }: { roo
 
   const nothing = inProgress.data?.length === 0 && recent.data?.length === 0 && channels.data?.length === 0;
   const header = <>
-    <RoomSearchBox value={query} placeholder={t("roomVideoSearchPlaceholder")} onSearch={search} />
+    <RoomSearchBox value={query} placeholder={t("roomVideoSearchPlaceholder")} onSearch={(text) => search(text)} />
     <p className="room-music__hint">{t("roomVideosHint")}</p>
     {failure ? <Alert variant="danger" role="alert" className="room-tab__failure">{failure}</Alert> : null}
   </>;
@@ -129,13 +133,13 @@ export function RoomVideoTab({ roomName, homeRoom, path, onCommand, ask }: { roo
   </div>;
   if (query && playlistId) return <div className="room-videos">
     {header}
-    <RoomPlaylistVideos playlistId={playlistId} roomName={roomName} playable={playable} onBack={() => search(query)} onPlayAll={() => playPlaylist(playlistId)}>
+    <RoomPlaylistVideos playlistId={playlistId} roomName={roomName} playable={playable} onBack={() => search(query, exact)} onPlayAll={() => playPlaylist(playlistId)}>
       {(videos) => <VideoRows videos={videos} roomName={roomName} onPlay={playVideo} />}
     </RoomPlaylistVideos>
   </div>;
   if (query) return <div className="room-videos">
     {header}
-    <VideoSearchResults query={query} roomName={roomName} onClear={() => navigate(tabPath)} onOpenPlaylist={openPlaylist} onPlayPlaylist={playPlaylist}
+    <VideoSearchResults query={query} exact={exact} onExact={(asked) => search(asked, true)} roomName={roomName} onClear={() => navigate(tabPath)} onOpenPlaylist={openPlaylist} onPlayPlaylist={playPlaylist}
       channels={(youtube) => <RoomChannelResults channels={roomChannelResults(channels.data ?? [], query, youtube)} {...channelActions} />}
       onPlay={(result) => play({ kind: "video", videoId: result.videoId, title: result.title, channel: result.channelTitle })} />
   </div>;

@@ -60,3 +60,16 @@ test("channel matching supports accents, handles and partial titles", () => {
   expect(matchingChannels([channel], "@coffee")).toEqual([channel]);
   expect(matchingChannels([channel], "!!!")).toEqual([]);
 });
+test("a corrected spelling is passed on, and the typed one can be asked for", async () => {
+  const queries: string[] = [];
+  const correction = { asked: "finnce", shown: "finance" };
+  mockApi((url) => {
+    if (url.pathname.endsWith("/status")) return Response.json({ local_only: false });
+    queries.push(url.search);
+    return Response.json({ results: [], correction: url.searchParams.has("exact") ? null : correction });
+  });
+  const api = new YtZeroApi("https://example.com");
+  expect((await api.searchYoutube("finnce")).correction).toEqual(correction);
+  expect((await api.searchYoutube("finnce", true)).correction).toBe(undefined);
+  expect(queries).toEqual(["?q=finnce", "?q=finnce&exact=1"]);
+});

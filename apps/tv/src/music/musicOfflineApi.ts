@@ -183,9 +183,9 @@ export class OfflineMusicApi extends MusicApi {
     }));
   }
 
-  override async search(q: string): Promise<MusicSearchResults> {
+  override async search(q: string, exact = false): Promise<MusicSearchResults> {
     const query = q.trim().toLocaleLowerCase();
-    return this.reach(() => super.search(q), () => ({
+    return this.reach(() => super.search(q, exact), () => ({
       tracks: this.downloads.playable().filter((track) => matches(query, track.title, track.artist, track.album)),
       albums: this.downloadedAlbums().filter((album) => matches(query, album.title, album.artist)),
       artists: [], playlists: [],

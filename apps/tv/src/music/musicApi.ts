@@ -1,3 +1,4 @@
+import type { SearchCorrection } from "../../../../shared/searchCorrection";
 import type { MusicPlayerTrack } from "../musicPlayerTypes";
 
 /** A song as the server's music routes return it. */
@@ -37,7 +38,7 @@ export type MusicPlaylistPage = MusicPlaylist & { tracks: MusicTrack[]; saved?: 
 /** One of the profile's own playlists; its artwork is its first song's. */
 export type MusicUserPlaylist = { id: string; title: string; trackCount: number; thumbnail: string; createdAt: string; updatedAt: string };
 export type MusicUserPlaylistPage = MusicUserPlaylist & { tracks: MusicTrack[] };
-export type MusicSearchResults = { tracks: MusicTrack[]; albums: MusicAlbum[]; artists: MusicArtist[]; playlists: MusicPlaylist[] };
+export type MusicSearchResults = { tracks: MusicTrack[]; albums: MusicAlbum[]; artists: MusicArtist[]; playlists: MusicPlaylist[]; correction?: SearchCorrection };
 export type MusicLibrary = {
   liked: MusicTrack[]; recent: MusicTrack[]; albums: MusicAlbum[];
   playlists: MusicUserPlaylist[]; savedPlaylists: MusicPlaylist[];
@@ -108,9 +109,9 @@ export class MusicApi {
     } finally { clearTimeout(timer); }
   }
 
-  async search(q: string): Promise<MusicSearchResults> {
-    const result = await this.request<Partial<MusicSearchResults>>(`/search?q=${encodeURIComponent(q.trim())}`, {}, 30000);
-    return { tracks: result.tracks ?? [], albums: result.albums ?? [], artists: result.artists ?? [], playlists: result.playlists ?? [] };
+  async search(q: string, exact = false): Promise<MusicSearchResults> {
+    const result = await this.request<Partial<MusicSearchResults>>(`/search?q=${encodeURIComponent(q.trim())}${exact ? "&exact=1" : ""}`, {}, 30000);
+    return { tracks: result.tracks ?? [], albums: result.albums ?? [], artists: result.artists ?? [], playlists: result.playlists ?? [], correction: result.correction ?? undefined };
   }
 
   album(browseId: string): Promise<MusicAlbumPage> {

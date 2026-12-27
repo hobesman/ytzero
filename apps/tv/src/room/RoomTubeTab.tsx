@@ -3,7 +3,9 @@ import { ActivityIndicator, FlatList, Image, StyleSheet, Text, View, type ImageS
 import type { YtZeroApi } from "../api";
 import type { Translate } from "../i18n";
 import { PhoneChip } from "../phone/PhoneChip";
+import type { SearchCorrection } from "../../../../shared/searchCorrection";
 import { PhoneListRow } from "../phone/PhoneList";
+import { PhoneSearchCorrection } from "../phone/PhoneSearchCorrection";
 import { PhonePlaylistRow } from "../phone/PhonePlaylistRow";
 import { phoneColors, phoneType } from "../phone/phoneTheme";
 import { PhoneVideoCard } from "../phone/PhoneVideoCard";
@@ -21,7 +23,8 @@ const CHANNELS_HERE = 24;
 type Row = { kind: "heading"; key: string; title: string; hint?: string } | { kind: "note"; key: string; text: string; onRetry?: () => void }
   | { kind: "video"; key: string; video: Video; art?: ImageSourcePropType | null }
   | { kind: "channel"; key: string; channel: Channel } | { kind: "playlist"; key: string; playlist: YoutubeSearchPlaylist }
-  | { kind: "actions"; key: string; actions: { label: string; primary?: boolean; onPress: () => void }[] } | { kind: "loading"; key: string };
+  | { kind: "actions"; key: string; actions: { label: string; primary?: boolean; onPress: () => void }[] } | { kind: "loading"; key: string }
+  | { kind: "correction"; key: string; correction: SearchCorrection; onExact: (asked: string) => void };
 
 type Props = {
   api: YtZeroApi; roomApi: RoomApi; roomName: string; t: Translate; language: Language; visible: boolean;
@@ -38,6 +41,8 @@ type Props = {
  */
 export function RoomTubeTab({ api, roomApi, roomName, t, language, visible, pages, onOpen, onBack, onPlay }: Props) {
   const [query, setQuery] = useState("");
+  // Search as typed, after YouTube corrected the spelling.
+  const [exact, setExact] = useState(false);
   const [seen, setSeen] = useState(visible);
   if (visible && !seen) setSeen(true);
   const sources = useRef(new Map<string, ImageSourcePropType>());
@@ -52,7 +57,7 @@ export function RoomTubeTab({ api, roomApi, roomName, t, language, visible, page
   const inProgress = useLoad(useCallback(() => api.inProgress().then((result) => result.videos.filter(roomPlayable).slice(0, 8)), [api]), seen);
   const recent = useLoad(useCallback(() => api.feed({ page: 0 }).then((result) => result.videos.filter(roomPlayable).slice(0, 16)), [api]), seen);
   const history = useLoad(useCallback(() => roomName ? roomApi.history(roomName, "video") : Promise.resolve([]), [roomApi, roomName]), seen && Boolean(roomName));
-  const results = useLoad(useCallback(() => api.searchYoutube(query), [api, query]), Boolean(query));
+  const results = useLoad(useCallback(() => api.searchYoutube(query, exact), [api, exact, query]), Boolean(query));
 
   const playVideo = useCallback((video: Video) => onPlay({ kind: "video", videoId: video.video_id, title: video.title, channel: video.channel_title }), [onPlay]);
   const followed = roomFollowedChannels(channels.data ?? []);
@@ -73,6 +78,7 @@ export function RoomTubeTab({ api, roomApi, roomName, t, language, visible, page
       matched.forEach((channel) => rows.push({ kind: "channel", key: `channel:${channel.channel_id}`, channel }));
     }
     rows.push({ kind: "heading", key: "results", title: fillRoom(t("roomVideoResults"), { query }) });
+    if (results.data?.correction?.asked === query && !exact) rows.push({ kind: "correction", key: "correction", correction: results.data.correction, onExact: () => setExact(true) });
     if (results.failed) rows.push({ kind: "note", key: "failed", text: t("roomVideoSearchFailed"), onRetry: results.retry });
     else if (!results.data) rows.push({ kind: "loading", key: "loading" });
     else {
@@ -110,7 +116,7 @@ export function RoomTubeTab({ api, roomApi, roomName, t, language, visible, page
   }
 
   return <View style={styles.screen}>
-    <RoomSearchField placeholder={t("roomVideoSearchPlaceholder")} query={query} onSearch={setQuery} t={t} />
+    <RoomSearchField placeholder={t("roomVideoSearchPlaceholder")} query={query} onSearch={(text) => { setExact(false); setQuery(text); }} t={t} />
     <TubeRows rows={rows} header={<Text style={styles.hint}>{t("roomVideosHint")}</Text>} t={t} language={language} source={source}
       onPlayVideo={playVideo} onOpenChannel={openChannel} onOpenPlaylist={(playlist) => onOpen({ kind: "playlist", id: playlist.playlistId, title: playlist.title })} />
   </View>;
@@ -130,6 +136,7 @@ function TubeRows({ rows, header, t, language, source, onPlayVideo, onOpenChanne
         <Text style={styles.note}>{item.text}</Text>
         {item.onRetry ? <PhoneChip label={t("musicRetry")} onPress={item.onRetry} /> : null}
       </View>
+      : item.kind === "correction" ? <PhoneSearchCorrection correction={item.correction} t={t} onExact={item.onExact} />
       : item.kind === "loading" ? <ActivityIndicator style={styles.loading} color={phoneColors.textMuted} />
       : item.kind === "actions" ? <View style={styles.actions}>{item.actions.map((action) => <PhoneChip key={action.label} {...action} />)}</View>
       : item.kind === "channel" ? <PhoneListRow title={roomChannelName(item.channel)} onPress={onOpenChannel ? () => onOpenChannel(item.channel) : undefined}

@@ -27,3 +27,8 @@ describe("searchPath", () => {
     expect(searchPath("music", "")).toBe("/music/search");
   });
 });
+
+test("an exact search keeps the typed spelling in its address", () => {
+  expect(searchPath("music", "Finnce", true)).toBe("/music/search?q=Finnce&exact=1");
+  expect(searchPath("videos", "Finnce", true)).toBe("/search?q=Finnce&exact=1");
+});

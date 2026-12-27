@@ -1,5 +1,6 @@
-import { forwardRef, type InputHTMLAttributes, type ReactNode } from "react";
+import { forwardRef, useState, type InputHTMLAttributes, type PointerEvent, type ReactNode } from "react";
 import { Check, Minus, X } from "lucide-react";
+import { SliderTouch } from "./sliderTouch";
 import { cx } from "./utils";
 import "./Controls.css";
 
@@ -57,7 +58,20 @@ export interface SliderProps extends Omit<InputHTMLAttributes<HTMLInputElement>,
   onChange: (value: number) => void;
 }
 
-export const Slider = forwardRef<HTMLInputElement, SliderProps>(function Slider({ value, min, max, onChange, className, style, ...props }, ref) {
+/** Where a pointer is, in screen distances: a phone showing the desktop site shrinks the page. */
+function onScreen(event: PointerEvent): [number, number] {
+  const scale = window.visualViewport?.scale ?? 1;
+  return [event.clientX * scale, event.clientY * scale];
+}
+
+/** A range input. On a touchscreen it moves only for a slide along it or a tap, not for a finger that scrolls past. */
+export const Slider = forwardRef<HTMLInputElement, SliderProps>(function Slider({ value, min, max, onChange, className, style, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, ...props }, ref) {
   const progress = ((value - min) / Math.max(1, max - min)) * 100;
-  return <input ref={ref} type="range" min={min} max={max} value={value} onChange={(event) => onChange(Number(event.target.value))} className={cx("ui-slider", className)} style={{ "--ui-slider-progress": `${progress}%`, ...style } as React.CSSProperties} {...props} />;
+  const [touch] = useState(() => new SliderTouch());
+  return <input ref={ref} type="range" min={min} max={max} value={value} className={cx("ui-slider", className)} style={{ "--ui-slider-progress": `${progress}%`, ...style } as React.CSSProperties} {...props}
+    onChange={(event) => { const next = Number(event.target.value); if (touch.change(next)) onChange(next); }}
+    onPointerDown={(event) => { if (event.pointerType === "touch") touch.down(event.pointerId, ...onScreen(event)); onPointerDown?.(event); }}
+    onPointerMove={(event) => { touch.move(event.pointerId, ...onScreen(event)); onPointerMove?.(event); }}
+    onPointerUp={(event) => { const held = touch.up(event.pointerId); if (held !== null) onChange(held); onPointerUp?.(event); }}
+    onPointerCancel={(event) => { touch.cancel(event.pointerId); onPointerCancel?.(event); }} />;
 });

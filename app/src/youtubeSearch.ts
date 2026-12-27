@@ -2,6 +2,7 @@ import { decodeHtmlEntities } from "./htmlEntities";
 import type { ChannelSearchResult, PublishedAgo, SearchResult } from "./youtube";
 import { readYouTubeResponseWithCookies } from "./youtubeCookieJar";
 import { searchPlaylists, type PlaylistSearchResult } from "./youtubeSearchPlaylists";
+import { exactSpellingFilter, searchCorrection } from "./youtubeSpelling";
 
 interface YoutubeSearchDependencies {
   requestHeaders: (userId?: number) => Record<string, string>;
@@ -63,7 +64,7 @@ export function createYoutubeSearch(dependencies: YoutubeSearchDependencies) {
     parsePublishedTimeText,
   } = dependencies;
 
-type SearchData = { results: SearchResult[]; channels: ChannelSearchResult[]; playlists: PlaylistSearchResult[] };
+type SearchData = { results: SearchResult[]; channels: ChannelSearchResult[]; playlists: PlaylistSearchResult[]; correction: ReturnType<typeof searchCorrection> };
 const searchCache = new Map<string, { at: number; data: SearchData }>();
 const SEARCH_TTL = 5 * 60_000;
 /** Flatten every text part across a lockup's metadata rows. */
@@ -195,12 +196,12 @@ async function fetchSearchData(query: string, filter = "", userId?: number): Pro
 // re-query with this filter when no channel surfaced.
 const SEARCH_CHANNEL_FILTER = "&sp=EgIQAg%3D%3D";
 
-async function searchYouTube(query: string, userId?: number): Promise<SearchData> {
-  const cacheKey = `${resolveCacheKey(userId)}:${query}`;
+async function searchYouTube(query: string, userId?: number, exact = false): Promise<SearchData> {
+  const cacheKey = `${resolveCacheKey(userId)}:${exact ? "exact" : "any"}:${query}`;
   const cached = searchCache.get(cacheKey);
   if (cached && Date.now() - cached.at < SEARCH_TTL) return cached.data;
-
-  const [data, playlists] = await Promise.all([fetchSearchData(query, "", userId), searchPlaylists((filter) => fetchSearchData(query, filter, userId))]);
+  const fetchData = (filter: string) => fetchSearchData(query, exact ? exactSpellingFilter(filter) : filter, userId);
+  const [data, playlists] = await Promise.all([fetchData(""), searchPlaylists(fetchData)]);
   if (!data) throw new Error("YouTube search returned no data (bot challenge or layout change)");
 
   const results = collectSearchVideos(data);
@@ -210,12 +211,12 @@ async function searchYouTube(query: string, userId?: number): Promise<SearchData
   // a channel-filtered follow-up reliably brings it back.
   if (channels.length === 0) {
     try {
-      const channelData = await fetchSearchData(query, SEARCH_CHANNEL_FILTER, userId);
+      const channelData = await fetchData(SEARCH_CHANNEL_FILTER);
       if (channelData) channels = collectSearchChannels(channelData);
     } catch { /* Keep the (empty) channel list rather than failing the whole search. */ }
   }
 
-  const result = { results: results.slice(0, 20), channels: channels.slice(0, 10), playlists };
+  const result = { results: results.slice(0, 20), channels: channels.slice(0, 10), playlists, correction: searchCorrection(data, query) };
   searchCache.set(cacheKey, { at: Date.now(), data: result });
   return result;
 }
