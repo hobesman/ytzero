@@ -7,6 +7,7 @@ import { videoThumbnail } from "../img";
 import { Alert, Button, EmptyState, List, ListRow, MenuLoading, SectionHeader } from "../components/ui";
 import { useMusicData } from "../music/MusicParts";
 import { roomApi, type RoomVideoRequest } from "./roomApi";
+import type { RoomAsk } from "./RoomReplaceSheet";
 import type { RoomCommand } from "./useRoomState";
 import { RoomSearchBox } from "./RoomSearchBox";
 import { RoomRecentlyPlayed } from "./RoomQueueView";
@@ -77,7 +78,7 @@ function VideoSearchResults({ query, roomName, onPlay, onClear, onOpenPlaylist, 
  * the Echo a request ("ask hoban tube to play the video … from …"), the way
  * someone would say it. Videos resume where the profile left off.
  */
-export function RoomVideoTab({ roomName, homeRoom, path, onCommand }: { roomName: string; homeRoom: string; path: string[]; onCommand: RoomCommand }) {
+export function RoomVideoTab({ roomName, homeRoom, path, onCommand, ask }: { roomName: string; homeRoom: string; path: string[]; onCommand: RoomCommand; ask: RoomAsk }) {
   const { t } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
@@ -96,11 +97,12 @@ export function RoomVideoTab({ roomName, homeRoom, path, onCommand }: { roomName
   const recent = useMusicData(useCallback(() => api.feed({ limit: 24, shorts: false }).then((result) => result.videos.filter(playable).slice(0, 16)), []));
   const channels = useMusicData(useCallback(() => api.channels().then((result) => followedChannels(result.channels)), []));
 
-  const play = (request: RoomVideoRequest) => {
+  const start = (request: RoomVideoRequest) => {
     setFailure(null);
     void onCommand(roomName, "play", () => roomApi.playVideo(roomName, request))
       .then((error) => { if (error) setFailure(t("roomCommandFailed", { room: roomName, error })); });
   };
+  const play = (request: RoomVideoRequest, title?: string) => ask({ title: title ?? (request.kind === "video" ? request.title : null), play: () => start(request) });
   // The title and channel go too: a channel the profile doesn't follow can have a video the Echo's skill finds only by name.
   const playVideo = (video: Video) => play({ kind: "video", videoId: video.video_id, title: video.title, channel: video.channel_title });
   const playPlaylist = (id: string) => play({ kind: "playlist", playlistId: id });
@@ -149,7 +151,7 @@ export function RoomVideoTab({ roomName, homeRoom, path, onCommand }: { roomName
         {items.slice(0, RECENT_HERE).map((item) => <ListRow key={item.itemId} className="room-videos__row"
           media={<img className="room-videos__thumb" src={roomArtSource(item.art) ?? ""} alt="" loading="lazy" />}
           title={item.title} description={item.artist}
-          actions={<Button size="lg" variant="primary" leadingIcon={<Play />} onClick={() => play({ kind: "video", videoId: item.itemId })}>{t("roomPlayIn", { room: roomName })}</Button>} />)}
+          actions={<Button size="lg" variant="primary" leadingIcon={<Play />} onClick={() => play({ kind: "video", videoId: item.itemId }, item.title)}>{t("roomPlayIn", { room: roomName })}</Button>} />)}
       </List>}
     </RoomRecentlyPlayed>
     <RoomChannelShelf channels={(channels.data ?? []).slice(0, CHANNELS_HERE)} {...channelActions} />
