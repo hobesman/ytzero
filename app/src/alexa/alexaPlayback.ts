@@ -15,6 +15,8 @@ export interface AlexaPlaybackState {
   skipped: string[];
   /** Songs in a row that failed to play, to stop a broken stream from skipping forever. */
   failures: number;
+  /** Songs in a row that YouTube wouldn't play at all, each passed over once the Echo had failed on it. */
+  unavailable?: number;
   /** This song already failed once and was started again from where it stopped. */
   retried?: boolean;
   /** Playing a room's saved queue: which one, kept on the server, and the song's place in it. */
@@ -41,6 +43,7 @@ export function encodePlaybackToken(state: AlexaPlaybackState): string {
     k: packIds(state.skipped, SKIPPED_HISTORY_LIMIT),
     f: state.failures || undefined,
     r: state.retried ? 1 : undefined,
+    u: state.unavailable || undefined,
     q: state.queue?.id,
     i: state.queue?.index,
   };
@@ -60,6 +63,7 @@ export function decodePlaybackToken(given: unknown): AlexaPlaybackState | null {
   const videoId = payload?.v;
   if (!seed || typeof videoId !== "string" || !VIDEO_ID.test(videoId)) return null;
   const failures = Number(payload.f ?? 0);
+  const unavailable = Number(payload.u ?? 0);
   return {
     seed,
     videoId,
@@ -67,6 +71,7 @@ export function decodePlaybackToken(given: unknown): AlexaPlaybackState | null {
     skipped: unpackIds(payload.k),
     failures: Number.isSafeInteger(failures) && failures > 0 ? failures : 0,
     ...(payload.r === 1 ? { retried: true } : {}),
+    ...(Number.isSafeInteger(unavailable) && unavailable > 0 ? { unavailable } : {}),
     ...(typeof payload.q === "string" && QUEUE_ID.test(payload.q) && Number.isSafeInteger(payload.i) && Number(payload.i) >= 0
       ? { queue: { id: payload.q, index: Number(payload.i) } } : {}),
   };

@@ -134,7 +134,7 @@ const track = (n: number, extra: Partial<StoredMusicTrack> = {}): StoredMusicTra
   thumbnail: "https://i.ytimg.com/x.jpg", isTopic: true, songKey: `song-${n}`, ...extra,
 } as StoredMusicTrack);
 
-function skillHarness(albumTracks: StoredMusicTrack[] = [], nextPicks?: AlexaNextPicks) {
+function skillHarness(albumTracks: StoredMusicTrack[] = [], nextPicks?: AlexaNextPicks, unavailable = new Set<string>(), queueIds?: string[]) {
   const stationCalls: { seed: StationSeed; served: readonly string[]; skipped: readonly string[] }[] = [];
   const plays: MusicPlay[] = [];
   const prepared: string[] = [];
@@ -159,6 +159,11 @@ function skillHarness(albumTracks: StoredMusicTrack[] = [], nextPicks?: AlexaNex
     saveTracks: async (tracks) => tracks as StoredMusicTrack[],
     findGenre: async (_userId, spoken) => spoken.includes("80s") ? { playlistId: "RDCLAK5uy_lMzHW51iFg1Kx0d_2EHpzbOgCrwtu8cgI", title: "The Hits: '80s", subtitle: "", thumbnail: "" } : null,
     nextPicks,
+    isUnavailable: (_userId, videoId) => unavailable.has(videoId),
+    ...(queueIds ? { queues: {
+      forDevice: async () => ({ room: "Kitchen", queue: { queueId: "queue123", videoIds: queueIds } as never }),
+      byId: async () => ({ queueId: "queue123", videoIds: queueIds }) as never,
+    } } : {}),
   });
   return { skill, stationCalls, plays, prepared };
 }
@@ -321,6 +326,39 @@ describe("alexa skill", () => {
       expect(retry.playBehavior).toBe("REPLACE_ALL");
       token = retry.audioItem.stream.token;
     }
+    expect(directiveOf(await skill.handle(7, event("AudioPlayer.PlaybackFailed", token)))).toEqual({ type: "AudioPlayer.Stop" } as never);
+  });
+
+  test("a song YouTube won't play is passed over at once, without counting as a failed stream", async () => {
+    const unavailable = new Set([id(1), id(2), id(3), id(4)]);
+    const { skill } = skillHarness([], undefined, new Set([id(1)]), [1, 2, 3, 4, 5].map(id));
+    const token = encodePlaybackToken({ seed: { kind: "track", videoId: id(5) }, videoId: id(1), served: [], skipped: [], failures: 1, queue: { id: "queue123", index: 0 } });
+    const next = directiveOf(await skill.handle(7, event("AudioPlayer.PlaybackFailed", token)));
+    expect(decodePlaybackToken(next.audioItem.stream.token)).toMatchObject({ videoId: id(2), failures: 1, unavailable: 1, queue: { index: 1 } });
+
+    // The rest are known to be unavailable too: straight to the first that plays.
+    const all = skillHarness([], undefined, unavailable, [1, 2, 3, 4, 5].map(id));
+    const playable = directiveOf(await all.skill.handle(7, event("AudioPlayer.PlaybackFailed", token)));
+    expect(decodePlaybackToken(playable.audioItem.stream.token)).toMatchObject({ videoId: id(5), served: [1, 2, 3, 4].map(id), queue: { index: 4 } });
+    // A song that plays and hands over clears the count.
+    const after = directiveOf(await all.skill.handle(7, event("AudioPlayer.PlaybackNearlyFinished", playable.audioItem.stream.token)));
+    expect(decodePlaybackToken(after.audioItem.stream.token)?.unavailable).toBeUndefined();
+    expect(decodePlaybackToken(after.audioItem.stream.token)?.failures).toBe(0);
+  });
+
+  test("a next song found unavailable is left out of the queue, and previous goes back past it", async () => {
+    const { skill } = skillHarness([], undefined, new Set([id(2)]), [1, 2, 3].map(id));
+    const token = encodePlaybackToken({ seed: { kind: "track", videoId: id(3) }, videoId: id(1), served: [], skipped: [], failures: 0, queue: { id: "queue123", index: 0 } });
+    const queued = directiveOf(await skill.handle(7, event("AudioPlayer.PlaybackNearlyFinished", token)));
+    expect(decodePlaybackToken(queued.audioItem.stream.token)).toMatchObject({ videoId: id(3), served: [id(1), id(2)], failures: 0 });
+    const back = directiveOf(await skill.handle(7, intent("AMAZON.PreviousIntent", undefined, { token: queued.audioItem.stream.token })));
+    expect(decodePlaybackToken(back.audioItem.stream.token)).toMatchObject({ videoId: id(1), served: [], queue: { index: 0 } });
+  });
+
+  test("stops when song after song is unavailable", async () => {
+    const everything = { has: () => true } as unknown as Set<string>;
+    const { skill } = skillHarness([], undefined, everything);
+    const token = directiveOf(await skill.handle(7, intent("PlaySongIntent", "song one"))).audioItem.stream.token;
     expect(directiveOf(await skill.handle(7, event("AudioPlayer.PlaybackFailed", token)))).toEqual({ type: "AudioPlayer.Stop" } as never);
   });
 

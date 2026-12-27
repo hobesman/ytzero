@@ -1,4 +1,5 @@
 import { log } from "../logger";
+import { unavailableVideos } from "../unavailableVideos";
 import { musicTrack, upsertMusicTracks, type StoredMusicTrack } from "../music/musicCatalog";
 import type { MusicPlay } from "../music/musicPlays";
 import { stationSeedKey, type MusicStations, type StationSeed } from "../music/musicStation";
@@ -55,6 +56,8 @@ export interface AlexaSkillDependencies {
   saveTracks?: typeof upsertMusicTracks;
   /** The YouTube Music playlist for a spoken genre, mood or decade, such as "80s" or "the latest pop". */
   findGenre?: (userId: number, spoken: string) => Promise<MusicPlaylist | null>;
+  /** Whether YouTube has just refused to play the song at all; see unavailableVideos.ts. */
+  isUnavailable?: (userId: number, videoId: string) => boolean;
   /** Rooms' saved queues, for "play my queue". */
   queues?: AlexaQueueSource;
   /** The song's album cover for the Echo's screen and the tablet, rather than a music video's frame; see musicAlbumArt.ts. */
@@ -64,6 +67,8 @@ export interface AlexaSkillDependencies {
 }
 
 const MAX_FAILURES_IN_A_ROW = 3;
+/** Unavailable songs passed over in a row before giving up: an album can have several, a station has no end. */
+const MAX_UNAVAILABLE_IN_A_ROW = 10;
 const LISTEN_LIMIT = 256;
 const HELP = "You can say play a song, play songs by an artist, play an artist's radio, play the album, play eighties music, play my liked songs, play my mix, or play my queue. Ask what's playing to hear the song's name.";
 const DEFAULT_SKIP_SECONDS = 30;
@@ -81,6 +86,7 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
   const findTrack = dependencies.findTrack ?? musicTrack;
   const saveTracks = dependencies.saveTracks ?? upsertMusicTracks;
   const picks = dependencies.nextPicks ?? createAlexaNextPicks();
+  const isUnavailable = dependencies.isUnavailable ?? unavailableVideos.has;
   // When each stream token began playing, so a pause and resume stay one listen.
   const listens = new Map<string, { startedAt: Date; skipped: boolean }>();
 
@@ -139,13 +145,22 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
    * The song after the current one and the state that plays it. The song
    * chosen as the stream started is kept, so what plays is what the tablet
    * showed and its audio is ready; a room queue is read again, as it may have
-   * changed since.
+   * changed since. Fetching a song's audio ahead can find that YouTube won't
+   * play it; such a song is passed over here, before the Echo is given it.
    */
   async function following(userId: number, state: AlexaPlaybackState, skippingCurrent: boolean, failed = false, token?: string): Promise<{ track: StoredMusicTrack; state: AlexaPlaybackState } | null> {
     const ahead = token && !state.queue ? await picks.get(userId, token) : null;
-    const chosen = ahead ?? await choose(userId, state, skippingCurrent);
+    let chosen = ahead ?? await choose(userId, state, skippingCurrent);
     if (!chosen) return null;
-    return { track: chosen.track, state: advancedState(state, chosen.track.videoId, skippingCurrent, failed, chosen.queue) };
+    let next = advancedState(state, chosen.track.videoId, skippingCurrent, failed, chosen.queue);
+    for (let passed = 0; isUnavailable(userId, chosen.track.videoId); passed += 1) {
+      if (passed >= MAX_UNAVAILABLE_IN_A_ROW) return null;
+      log.info("alexa.unavailable_song_skipped", { videoId: chosen.track.videoId, title: chosen.track.title });
+      chosen = await choose(userId, next, false);
+      if (!chosen) return null;
+      next = { ...advancedState(next, chosen.track.videoId, false, false, chosen.queue), failures: next.failures };
+    }
+    return { track: chosen.track, state: next };
   }
 
   /** The station's next song after the current one: the album's next track, else the station's pick. */
@@ -223,13 +238,16 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
     const token = envelope.context?.AudioPlayer?.token;
     const state = decodePlaybackToken(token);
     if (!state) return speech ? speak(`Nothing is playing. ${ASK}`, ASK) : silent();
-    const before = state.served.at(-1);
+    // Songs that couldn't be played are in the history too; going back to one would only bounce forward again.
+    let back = 1;
+    while (back < state.served.length && isUnavailable(userId, state.served.at(-back)!)) back += 1;
+    const before = state.served.at(-back);
     const track = before ? await findTrack(before) : null;
     if (!before || !track) return resume(userId, envelope, true);
     const listen = token ? listens.get(token) : undefined;
     if (listen) listen.skipped = true;
-    const queue = state.queue && state.queue.index > 0 ? { id: state.queue.id, index: state.queue.index - 1 } : undefined;
-    const earlier: AlexaPlaybackState = { seed: state.seed, videoId: before, served: state.served.slice(0, -1), skipped: state.skipped, failures: 0, ...(queue ? { queue } : {}) };
+    const queue = state.queue && state.queue.index >= back ? { id: state.queue.id, index: state.queue.index - back } : undefined;
+    const earlier: AlexaPlaybackState = { seed: state.seed, videoId: before, served: state.served.slice(0, -back), skipped: state.skipped, failures: 0, ...(queue ? { queue } : {}) };
     return play(userId, earlier, track, "REPLACE_ALL");
   }
 
@@ -289,6 +307,13 @@ export function createAlexaSkill(dependencies: AlexaSkillDependencies) {
     if (type === "AudioPlayer.PlaybackFailed") {
       log.warn("alexa.playback_failed", { error: envelope.request?.error?.type, message: envelope.request?.error?.message });
       const state = decodePlaybackToken(token);
+      // Starting an unavailable song again can't help, and it isn't a sign of a broken stream: straight on to the next.
+      if (state && isUnavailable(userId, state.videoId)) {
+        const unavailable = (state.unavailable ?? 0) + 1;
+        const next = unavailable < MAX_UNAVAILABLE_IN_A_ROW ? await following(userId, state, false, false, token) : null;
+        if (!next) return silent([stopDirective]);
+        return play(userId, { ...next.state, failures: state.failures, unavailable }, next.track, "REPLACE_ALL");
+      }
       if (!state || state.failures + 1 >= MAX_FAILURES_IN_A_ROW) return silent([stopDirective]);
       // A song that broke off, say while Alexa answered a question, starts again
       // from where it stopped once; only a second failure moves on.

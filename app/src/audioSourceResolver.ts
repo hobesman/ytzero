@@ -4,6 +4,7 @@ import { downloadCookieAttempts, isAnonymousAddressRefusal, recordDownloadAttemp
 import { safeGoogleVideoUrl } from "./audioUpstreamUrl";
 import { ytdlpAttemptArgs } from "./downloadConfig";
 import { parseAvailableAt } from "./freshStreamUrl";
+import { isVideoUnavailableError, unavailableVideos, type UnavailableVideos } from "./unavailableVideos";
 import { parseYtdlpHttpHeaders, type YtdlpHttpHeaders } from "./ytdlpHttpHeaders";
 
 export interface AudioSource {
@@ -30,6 +31,7 @@ interface AudioSourceResolverDependencies {
   ytdlpStatus: () => Promise<string | null>;
   audioDiagnostic?: AudioDiagnostic;
   spawn?: typeof Bun.spawn;
+  unavailable?: UnavailableVideos;
 }
 
 const AUDIO_RESOLVE_TIMEOUT_MS = 30_000;
@@ -42,6 +44,7 @@ export function createAudioSourceResolver(dependencies: AudioSourceResolverDepen
     ytdlpStatus,
     audioDiagnostic = defaultAudioDiagnostic,
     spawn = Bun.spawn,
+    unavailable = unavailableVideos,
   } = dependencies;
   const audioSources = new AudioSourceCache<AudioSource>();
   const audioResolutions = new Map<string, AudioResolution>();
@@ -57,7 +60,7 @@ export function createAudioSourceResolver(dependencies: AudioSourceResolverDepen
     videoId: string,
     useCookies: boolean,
     signal: AbortSignal,
-  ): Promise<{ source: AudioSource | null; anonymousRefused: boolean }> {
+  ): Promise<{ source: AudioSource | null; anonymousRefused: boolean; videoUnavailable?: boolean }> {
     const reportFailure = (reason: string, extra: Record<string, number | string> = {}) => {
       audioDiagnostic("warn", "audio.source_attempt_failed", {
         userId, videoId, reason, usedCookies: useCookies, ...extra,
@@ -101,7 +104,7 @@ export function createAudioSourceResolver(dependencies: AudioSourceResolverDepen
       }
       if (exitCode !== 0) {
         reportFailure("ytdlp_exit", { exitCode, detail: redactYtdlpDiagnostic(stderr.split(/\r?\n/).filter(Boolean).at(-1) ?? "") });
-        return { source: null, anonymousRefused: !useCookies && isAnonymousAddressRefusal(stderr) };
+        return { source: null, anonymousRefused: !useCookies && isAnonymousAddressRefusal(stderr), videoUnavailable: isVideoUnavailableError(stderr) };
       }
       const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
       const url = safeGoogleVideoUrl(lines[0] ?? "");
@@ -138,12 +141,15 @@ export function createAudioSourceResolver(dependencies: AudioSourceResolverDepen
     }
     let attempts = 0;
     let anonymousRefused = false;
+    let refusals = 0;
     for (const useCookies of downloadCookieAttempts(downloadCookiesConfigured(userId), userId)) {
       attempts++;
       const result = await runResolverAttempt(userId, videoId, useCookies, signal);
       anonymousRefused ||= result.anonymousRefused;
+      if (result.videoUnavailable) refusals++;
       const source = result.source;
       if (source) {
+        unavailable.clear(userId, videoId);
         recordDownloadAttempt(userId, useCookies, true, anonymousRefused);
         audioDiagnostic("info", "audio.source_resolved", {
           userId, videoId, attempts, usedCookies: useCookies, mime: source.mime, ms: Date.now() - startedAt,
@@ -152,6 +158,8 @@ export function createAudioSourceResolver(dependencies: AudioSourceResolverDepen
       }
       if (signal.aborted) return null;
     }
+    // Only when every attempt was told so: signing in can open a video that is closed without it.
+    if (attempts > 0 && refusals === attempts) unavailable.mark(userId, videoId);
     audioDiagnostic("warn", "audio.source_resolution_failed", {
       userId, videoId, reason: "no_compatible_source", attempts, ms: Date.now() - startedAt,
     });
