@@ -12,6 +12,7 @@ import { decodePlaybackToken, encodePlaybackToken, SERVED_HISTORY_LIMIT, SKIPPED
 import { createAlexaSignatureVerifier, validCertificateUrl } from "./alexaSignature";
 import { createAlexaNextPicks, type AlexaNextPicks } from "./alexaNextPicks";
 import { createAlexaSkill, type AlexaEnvelope } from "./alexaSkill";
+import { createAlexaSkippedSongs, SKIPPED_SONG_NOTICE_MS } from "./alexaSkippedSongs";
 
 const fixture = (name: string) => readFileSync(join(import.meta.dir, "fixtures", name), "utf8");
 const SECRET = "s".repeat(40);
@@ -134,10 +135,11 @@ const track = (n: number, extra: Partial<StoredMusicTrack> = {}): StoredMusicTra
   thumbnail: "https://i.ytimg.com/x.jpg", isTopic: true, songKey: `song-${n}`, ...extra,
 } as StoredMusicTrack);
 
-function skillHarness(albumTracks: StoredMusicTrack[] = [], nextPicks?: AlexaNextPicks, unavailable = new Set<string>(), queueIds?: string[]) {
+function skillHarness(albumTracks: StoredMusicTrack[] = [], nextPicks?: AlexaNextPicks, unavailable = new Set<string>(), queueIds?: string[], prepare?: (videoId: string) => unknown) {
   const stationCalls: { seed: StationSeed; served: readonly string[]; skipped: readonly string[] }[] = [];
   const plays: MusicPlay[] = [];
   const prepared: string[] = [];
+  const skippedSongs = createAlexaSkippedSongs(() => NOW);
   let counter = 100;
   const skill = createAlexaSkill({
     client: {
@@ -152,7 +154,9 @@ function skillHarness(albumTracks: StoredMusicTrack[] = [], nextPicks?: AlexaNex
         return [track(counter++)];
       },
     },
-    prepare: (_userId, videoId) => { prepared.push(videoId); },
+    prepare: (_userId, videoId) => { prepared.push(videoId); return prepare?.(videoId); },
+    skippedSongs,
+    availabilityWaitMs: 50,
     audioLink: (videoId, userId) => `https://yt.example.com/alexa/audio/${videoId}?u=${userId}`,
     recordPlay: async (_userId, play) => { plays.push(play); },
     findTrack: async (videoId) => track(Number(videoId.slice(3)), { videoId }),
@@ -165,7 +169,7 @@ function skillHarness(albumTracks: StoredMusicTrack[] = [], nextPicks?: AlexaNex
       byId: async () => ({ queueId: "queue123", videoIds: queueIds }) as never,
     } } : {}),
   });
-  return { skill, stationCalls, plays, prepared };
+  return { skill, stationCalls, plays, prepared, skippedSongs };
 }
 
 const intent = (name: string, query?: string, player?: { token: string; offsetInMilliseconds?: number }): AlexaEnvelope => ({
@@ -358,8 +362,73 @@ describe("alexa skill", () => {
   test("stops when song after song is unavailable", async () => {
     const everything = { has: () => true } as unknown as Set<string>;
     const { skill } = skillHarness([], undefined, everything);
-    const token = directiveOf(await skill.handle(7, intent("PlaySongIntent", "song one"))).audioItem.stream.token;
+    const token = encodePlaybackToken({ seed: { kind: "track", videoId: id(1) }, videoId: id(1), served: [], skipped: [], failures: 0 });
     expect(directiveOf(await skill.handle(7, event("AudioPlayer.PlaybackFailed", token)))).toEqual({ type: "AudioPlayer.Stop" } as never);
+  });
+
+  const onEcho = (envelope: AlexaEnvelope): AlexaEnvelope => ({ ...envelope, context: { ...envelope.context, System: { device: { deviceId: "echo" } } } });
+  const said = (response: { response: Record<string, unknown> }) => (response.response.outputSpeech as { text: string }).text;
+
+  test("a song asked for that YouTube won't provide is refused aloud, and nothing else starts", async () => {
+    // Refused only once its audio is looked up.
+    const unavailable = new Set<string>();
+    const { skill } = skillHarness([], undefined, unavailable, undefined, async (videoId) => { unavailable.add(videoId); });
+    const answer = await skill.handle(7, intent("PlaySongIntent", "song one"));
+    expect(said(answer)).toBe("YouTube won't provide Song 1 by Artist right now.");
+    expect(answer.response.directives).toBeUndefined();
+    expect(answer.response.shouldEndSession).toBe(true);
+  });
+
+  test("a song whose lookup is slow or fails some other way is started as before", async () => {
+    for (const prepare of [() => new Promise(() => {}), async () => { throw new Error("offline"); }]) {
+      const { skill } = skillHarness([], undefined, new Set(), undefined, prepare);
+      const answer = await skill.handle(7, intent("PlaySongIntent", "song one"));
+      expect(said(answer)).toBe("Playing Song 1 by Artist.");
+      expect(directiveOf(answer).playBehavior).toBe("REPLACE_ALL");
+    }
+  });
+
+  test("a queue whose first song is unavailable says so and plays its next; a queue of only that song starts nothing", async () => {
+    const more = skillHarness([], undefined, new Set([id(1)]), [1, 2].map(id));
+    const answer = await more.skill.handle(7, onEcho(intent("PlayQueueIntent")));
+    expect(said(answer)).toBe("YouTube won't provide Song 1 by Artist right now. Playing Song 2 by Artist.");
+    expect(decodePlaybackToken(directiveOf(answer).audioItem.stream.token)).toMatchObject({ videoId: id(2), queue: { index: 1 } });
+    expect(more.skippedSongs.recent(7, "echo")).toEqual([{ videoId: id(1), title: "Song 1", artist: "Artist" }]);
+
+    const only = skillHarness([], undefined, new Set([id(1)]), [id(1)]);
+    const nothing = await only.skill.handle(7, onEcho(intent("PlayQueueIntent")));
+    expect(said(nothing)).toBe("YouTube won't provide Song 1 by Artist right now.");
+    expect(nothing.response.directives).toBeUndefined();
+  });
+
+  test("the room's screen hears of chosen songs passed over, not of a station's own", async () => {
+    const queued = skillHarness([], undefined, new Set([id(2)]), [1, 2, 3].map(id));
+    const inQueue = encodePlaybackToken({ seed: { kind: "track", videoId: id(3) }, videoId: id(1), served: [], skipped: [], failures: 0, queue: { id: "queue123", index: 0 } });
+    await queued.skill.handle(7, onEcho(event("AudioPlayer.PlaybackNearlyFinished", inQueue)));
+    expect(queued.skippedSongs.recent(7, "echo").map((song) => song.videoId)).toEqual([id(2)]);
+
+    const station = skillHarness([], undefined, new Set([id(100)]));
+    const inStation = encodePlaybackToken({ seed: { kind: "mix" }, videoId: id(1), served: [], skipped: [], failures: 0 });
+    const next = directiveOf(await station.skill.handle(7, onEcho(event("AudioPlayer.PlaybackNearlyFinished", inStation))));
+    expect(decodePlaybackToken(next.audioItem.stream.token)?.videoId).toBe(id(101));
+    expect(station.skippedSongs.recent(7, "echo")).toEqual([]);
+
+    // A song asked for by name whose refusal came too late to say.
+    const late = skillHarness([], undefined, new Set([id(1)]));
+    const asked = encodePlaybackToken({ seed: { kind: "track", videoId: id(1) }, videoId: id(1), served: [], skipped: [], failures: 0 });
+    await late.skill.handle(7, onEcho(event("AudioPlayer.PlaybackFailed", asked)));
+    expect(late.skippedSongs.recent(7, "echo").map((song) => song.videoId)).toEqual([id(1)]);
+  });
+
+  test("skipped songs are kept per Echo, a few at a time, for a few minutes", () => {
+    let clock = NOW;
+    const songs = createAlexaSkippedSongs(() => clock);
+    for (const n of [1, 2, 3, 4, 2]) songs.add(7, "echo", track(n));
+    expect(songs.recent(7, "echo").map((song) => song.videoId)).toEqual([3, 4, 2].map(id));
+    expect(songs.recent(7, "other")).toEqual([]);
+    expect(songs.recent(8, "echo")).toEqual([]);
+    clock += SKIPPED_SONG_NOTICE_MS;
+    expect(songs.recent(7, "echo")).toEqual([]);
   });
 
   test("audio events never answer with speech", async () => {
