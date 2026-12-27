@@ -2,12 +2,12 @@ import { ApiError, type ImageSource } from "../api";
 import type { MusicSeed } from "../music/musicApi";
 import type {
   AlexaRooms, AlexaSkill, RoomAction, RoomBook, RoomBookSummary, RoomHistoryItem, RoomLibrarySort, RoomPlexItem, RoomPlexLibrary,
-  RoomPlexRating, RoomPlexShow, RoomPlexSort, RoomPlexSummary, RoomQueuedBook, RoomTimers, RoomUpcoming,
+  RoomPlexRating, RoomPlexShow, RoomPlexSort, RoomPlexSummary, RoomQueuedBook, RoomTimers, RoomUpcoming, RoomVideoQueue,
 } from "../../../../shared/room/roomTypes";
 
 export type {
   AlexaRoom, AlexaRooms, AlexaSkill, RoomAction, RoomBook, RoomBookChapter, RoomBookSummary, RoomCurrent, RoomHistoryItem, RoomLibrarySort,
-  RoomPendingPlay, RoomPlexItem, RoomPlexLibrary, RoomPlexRating, RoomPlexShow, RoomPlexSort, RoomPlexSummary, RoomQueuedBook, RoomTimer, RoomTimers, RoomUpcoming,
+  RoomPendingPlay, RoomPlexItem, RoomPlexLibrary, RoomPlexRating, RoomPlexShow, RoomPlexSort, RoomPlexSummary, RoomQueuedBook, RoomTimer, RoomTimers, RoomUpcoming, RoomVideoQueue,
 } from "../../../../shared/room/roomTypes";
 
 /**
@@ -125,6 +125,20 @@ export class RoomApi {
   /** Asks the room's Echo to play a video, a channel or a playlist. */
   playVideo(name: string, request: RoomVideoRequest): Promise<{ via?: string; error?: string }> {
     return this.request(`${room(name)}/video`, { method: "POST", body: JSON.stringify(request) }, 30_000);
+  }
+
+  /** The videos waiting after the one the room plays. */
+  videoQueue(name: string): Promise<RoomVideoQueue> {
+    return this.request(`${room(name)}/video/queue`);
+  }
+
+  /** "Play next" / "Add to queue" for a video or a playlist; with no video playing there, it plays. */
+  queueVideo(name: string, request: RoomVideoRequest, placement: "next" | "last"): Promise<{ inserted?: true }> {
+    return this.request(`${room(name)}/video/queue`, { method: "POST", body: JSON.stringify({ ...request, placement }) }, 30_000);
+  }
+
+  unqueueVideo(name: string, videoId: string): Promise<RoomVideoQueue> {
+    return this.request(`${room(name)}/video/queue/${encodeURIComponent(videoId)}`, { method: "DELETE" });
   }
 
   /**

@@ -29,6 +29,7 @@ import { RoomTubeTab } from "./RoomTubeTab";
 import { fillRoom } from "./roomMessages";
 import { RoomNowPlaying } from "./RoomNowPlaying";
 import { RoomQueue } from "./RoomQueue";
+import { RoomVideoQueue } from "./RoomVideoQueue";
 import { useRoomReplace } from "./RoomReplaceSheet";
 import { RoomTimerChip, RoomTimersScreen } from "./RoomTimers";
 import { newlyRinging } from "./timerAlerts";
@@ -164,6 +165,7 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
     const timer = setTimeout(() => setNotice(null), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [notice]);
+  const [videosQueued, setVideosQueued] = useState(0);
   const { ask, sheet: replaceSheet } = useRoomReplace(room, t);
   // Not a pending command: an insert changes nothing on screen until its song comes up.
   const insertSongs = useCallback((target: string, songs: RoomQueueSongs) => {
@@ -210,11 +212,22 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
   const playVideo = useCallback((request: RoomVideoRequest, title?: string) => {
     const target = roomRef.current;
     if (!target) return;
-    ask({ title: title ?? (request.kind === "video" ? request.title : null), play: () => {
-      setTab("now");
-      void commandRef.current(target, "play", () => roomApi.playVideo(target, request));
-    } });
-  }, [ask, roomApi]);
+    ask({
+      title: title ?? (request.kind === "video" ? request.title : null), queues: "video",
+      play: () => {
+        setTab("now");
+        void commandRef.current(target, "play", () => roomApi.playVideo(target, request));
+      },
+      // A channel's latest or shuffle can't wait in the queue: it is chosen as it starts.
+      ...(request.kind === "video" || request.kind === "playlist" ? { queue: (placement: "next" | "last") => {
+        roomApi.queueVideo(target, request, placement).then((answer) => {
+          setVideosQueued((count) => count + 1);
+          if (answer.inserted) setNotice(placement === "next" ? t("musicQueuedNext") : t("musicQueuedLast"));
+          else setTab("now");
+        }, (error: unknown) => setNotice(fillRoom(t("roomCommandFailed"), { room: target, error: error instanceof Error ? error.message : String(error) })));
+      } } : {}),
+    });
+  }, [ask, roomApi, t]);
   // The lyrics view's lines: lyrics and subtitles are the same for every profile; a book's text is the Alexa profile's.
   const lyricsSources = useMemo<RoomLyricsSources>(() => ({
     trackLyrics: (videoId) => musicApi.lyrics(videoId),
@@ -265,6 +278,8 @@ export function RoomApp({ api, instanceUrl, accessToken, t, language, profiles, 
       {snapshot && room ? <>
         <RoomNowPlaying api={roomApi} roomName={roomName} room={room} display={display} control={control} receivedAt={snapshot.receivedAt} names={names} onCommand={command}
           lyricsSources={lyricsSources} locale={language} onLyricsOpen={() => page.current?.scrollTo({ y: 0, animated: true })} t={t} />
+        {room.current?.origin === "video" ? <RoomVideoQueue key={`videos:${roomName}`} api={roomApi} roomName={roomName} changed={videosQueued} t={t}
+          playingKey={`${room.current.title ?? ""}|${room.current.state}`} onFailed={(error) => setNotice(fillRoom(t("roomCommandFailed"), { room: roomName, error }))} /> : null}
         <RoomQueue key={roomName} api={roomApi} roomName={roomName} current={room.current} t={t} onPlaySongs={playSongs} />
       </> : null}
     </ScrollView>;
