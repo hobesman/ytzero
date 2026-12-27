@@ -1,3 +1,4 @@
+import { unavailableVideos } from "../unavailableVideos";
 import { Hono, type Context } from "hono";
 import { createAlexaRoomHistory, type AlexaRoomHistory } from "../alexa/alexaRoomHistory";
 import { alexaAudioLink, alexaAudioPath, alexaPlaylist, alexaPlaylistLink, verifyAlexaAudioLink, type AlexaAudioKind } from "../alexa/alexaAudioLinks";
@@ -297,6 +298,8 @@ export function createAlexaRouter(dependencies: AlexaRouteDependencies = {}): Ho
     if (!parseAudioRange(range)) {
       return { response: new Response(null, { status: 416, headers: { "Accept-Ranges": "bytes", "Cache-Control": "no-store" } }), reason: "unsupported range" };
     }
+    // An Echo asks five times before it reports a failure; only the first need wait for YouTube's answer.
+    if (unavailableVideos.has(userId, videoId)) return { response: context.json({ error: "audio unavailable" }, 502), reason: "video unavailable on YouTube" };
     const { audio, ytdlpAvailable } = await audioService();
     if (!await ytdlpAvailable()) return { response: context.json({ error: "yt-dlp unavailable" }, 503), reason: "yt-dlp unavailable" };
     // The music audio service is the shared audio proxy plus a prefetched start,
