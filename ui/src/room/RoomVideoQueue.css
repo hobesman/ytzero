@@ -1,0 +1,4 @@
+/* Two small buttons fit beside the title at any width, so the row never wraps them below it. */
+.room-videos__row.room-videos__row--queued { grid-template-columns: auto minmax(0, 1fr) auto; }
+.room-videos__row--queued .ui-list-actions { flex-wrap: nowrap; grid-column: auto; justify-content: flex-end; width: auto; }
+@media (max-width: 520px) { .room-videos__row--queued .room-videos__thumb { width: 96px; } }

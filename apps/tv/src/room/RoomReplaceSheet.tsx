@@ -9,8 +9,10 @@ export type RoomStart = {
   /** What was tapped, when it has a name to show. */
   title?: string | null;
   play: () => void;
-  /** For songs: puts them after what plays instead. */
+  /** For songs and videos: puts them after what plays instead. */
   queue?: (placement: "next" | "last") => void;
+  /** Which queue that is; the music one unless told otherwise. */
+  queues?: "music" | "video";
   /** A page's own "Play next" or "Add to queue" button was tapped; `play` then starts the songs instead. */
   queueing?: "next" | "last";
 };
@@ -23,7 +25,7 @@ export function useRoomReplace(room: AlexaRoom | null, t: Translate): { ask: Roo
   roomRef.current = room;
   const [asked, setAsked] = useState<{ start: RoomStart; question: RoomReplaceQuestion; roomName: string; at: number } | null>(null);
   const ask = useCallback<RoomAsk>((start) => {
-    const question = roomReplaceQuestion(roomRef.current, { songs: Boolean(start.queue), queueing: Boolean(start.queueing) });
+    const question = roomReplaceQuestion(roomRef.current, { queue: start.queue ? start.queues ?? "music" : undefined, queueing: Boolean(start.queueing) });
     if (question) setAsked({ start, question, roomName: roomRef.current?.room ?? "", at: Date.now() });
     else if (start.queueing && start.queue) start.queue(start.queueing);
     else start.play();

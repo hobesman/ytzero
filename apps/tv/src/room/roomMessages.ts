@@ -5,7 +5,7 @@ import type { Language } from "../types";
  * translations (ui/src/i18n/locales/room.ts), copied so the two screens say
  * the same thing; placeholders such as {room} are filled with `fillRoom`.
  */
-type Messages = Record<"roomNowPlaying" | "roomNothingPlaying" | "roomStarting" | "roomPaused" | "roomPause" | "roomResume" | "roomNext" | "roomPrevious" | "roomPreviousChapter" | "roomNextChapter" | "roomSkipBack" | "roomSkipForward" | "roomSeek" | "roomVolume" | "roomSourceMusic" | "roomSourceVideo" | "roomSourceBooks" | "roomSourceMovies" | "roomSourceEcho" | "roomCommandFailed" | "roomLastPlayed" | "roomTimersTitle" | "roomTimersElsewhere" | "roomTimerUnnamed" | "roomTimerPaused" | "roomTimerRinging" | "roomTimerEnded" | "roomTimerEndedAt" | "roomBookChapterOf" | "roomBookPosition" | "roomBookLeft" | "roomUpNext" | "roomUpNextIdle" | "roomUpNextNothing" | "roomUpNextStation" | "roomUpNextElsewhere" | "roomUpNextElsewhereUnnamed" | "roomRecentHere" | "roomRecentEmpty" | "roomQueueLoadFailed" | "roomSwitcher" | "roomPlayingShort" | "roomOffline" | "roomNotAllowed" | "roomSwitchToRoom" | "roomSwitchHint" | "roomPickRoom" | "roomNoRooms" | "roomNoRoomsHint" | "roomVolumeDown" | "roomVolumeUp" | "roomTimersNone" | "roomTimersNoneHint" | "roomTimersOff" | "roomTimerAlert" | "roomTimerAlertUnplaced" | "roomDismiss" | "roomTabMusic" | "roomPlayIn" | "roomPlayNow" | "roomReplaceTitle" | "roomReplaceTitleUnnamed" | "roomReplacePlaying" | "roomReplaceStarting" | "roomReplaceBusy" | "roomTabTube" | "roomVideoLatest" | "roomVideoShuffle" | "roomChannelMore" | "roomChannelNoVideos" | "roomChannelLoadFailed" | "roomChannelVideosHint" | "roomChannelShuffleIn" | "roomPlaylistEmpty" | "roomPlaylistFailed" | "roomVideoSearchFailed" | "roomVideoNoResults" | "roomVideoSearchPlaceholder" | "roomVideosContinue" | "roomVideosEmpty" | "roomVideosRecent" | "roomVideosChannels" | "roomVideosHint" | "roomChannelResults" | "roomVideoResults" | "roomChannelVideos" | "roomBookTextNone" | "roomBookTextLoading" | "roomBookTextFailed" | "roomCaptionsNone" | "roomCaptionsFailed" | "roomCaptionsFrom" | "roomTabBooks" | "roomTabPlex" | "roomBookChapterNumber" | "roomBookChapters" | "roomBookChaptersHint" | "roomBookChaptersJump" | "roomBookFinished" | "roomBookHoursMinutes" | "roomBookMinutes" | "roomBookPercent" | "roomBookPlayingIn" | "roomBookResumeIn" | "roomBookYouAreHere" | "roomBooksEmpty" | "roomBooksHint" | "roomBooksLibrary" | "roomBooksLoadFailed" | "roomBooksMore" | "roomBooksNoResults" | "roomBooksSearchPlaceholder" | "roomBooksSort" | "roomBooksSort_newest" | "roomBooksSort_random" | "roomBooksSort_title" | "roomPlexChapterNumber" | "roomPlexChapters" | "roomPlexChaptersHint" | "roomPlexEmpty" | "roomPlexEpisodeCode" | "roomPlexEpisodes" | "roomPlexHint" | "roomPlexLibrary" | "roomPlexLoadFailed" | "roomPlexNoResults" | "roomPlexOnDeck" | "roomPlexPercent" | "roomPlexPlayNext" | "roomPlexPlayingHere" | "roomPlexRating" | "roomPlexRatingAny" | "roomPlexRatingUpTo" | "roomPlexResumeIn" | "roomPlexSearchPlaceholder" | "roomPlexSeason" | "roomPlexSeasonPick" | "roomPlexSort" | "roomPlexSort_newest" | "roomPlexSort_title" | "roomPlexSpecials" | "roomPlexStartOver" | "roomPlexUnwatched" | "roomPlexUpNext" | "roomPlexWatched", string>;
+type Messages = Record<"roomNowPlaying" | "roomNothingPlaying" | "roomStarting" | "roomPaused" | "roomPause" | "roomResume" | "roomNext" | "roomPrevious" | "roomPreviousChapter" | "roomNextChapter" | "roomSkipBack" | "roomSkipForward" | "roomSeek" | "roomVolume" | "roomSourceMusic" | "roomSourceVideo" | "roomSourceBooks" | "roomSourceMovies" | "roomSourceEcho" | "roomCommandFailed" | "roomLastPlayed" | "roomTimersTitle" | "roomTimersElsewhere" | "roomTimerUnnamed" | "roomTimerPaused" | "roomTimerRinging" | "roomTimerEnded" | "roomTimerEndedAt" | "roomBookChapterOf" | "roomBookPosition" | "roomBookLeft" | "roomUpNext" | "roomUpNextIdle" | "roomUpNextNothing" | "roomUpNextStation" | "roomUpNextElsewhere" | "roomUpNextElsewhereUnnamed" | "roomRecentHere" | "roomRecentEmpty" | "roomQueueLoadFailed" | "roomSwitcher" | "roomPlayingShort" | "roomOffline" | "roomNotAllowed" | "roomSwitchToRoom" | "roomSwitchHint" | "roomPickRoom" | "roomNoRooms" | "roomNoRoomsHint" | "roomVolumeDown" | "roomVolumeUp" | "roomTimersNone" | "roomTimersNoneHint" | "roomTimersOff" | "roomTimerAlert" | "roomTimerAlertUnplaced" | "roomDismiss" | "roomTabMusic" | "roomPlayIn" | "roomPlayNow" | "roomVideoThenPlaylist" | "roomVideoThenShuffle" | "roomReplaceTitle" | "roomReplaceTitleUnnamed" | "roomReplacePlaying" | "roomReplaceStarting" | "roomReplaceBusy" | "roomTabTube" | "roomVideoLatest" | "roomVideoShuffle" | "roomChannelMore" | "roomChannelNoVideos" | "roomChannelLoadFailed" | "roomChannelVideosHint" | "roomChannelShuffleIn" | "roomPlaylistEmpty" | "roomPlaylistFailed" | "roomVideoSearchFailed" | "roomVideoNoResults" | "roomVideoSearchPlaceholder" | "roomVideosContinue" | "roomVideosEmpty" | "roomVideosRecent" | "roomVideosChannels" | "roomVideosHint" | "roomChannelResults" | "roomVideoResults" | "roomChannelVideos" | "roomBookTextNone" | "roomBookTextLoading" | "roomBookTextFailed" | "roomCaptionsNone" | "roomCaptionsFailed" | "roomCaptionsFrom" | "roomTabBooks" | "roomTabPlex" | "roomBookChapterNumber" | "roomBookChapters" | "roomBookChaptersHint" | "roomBookChaptersJump" | "roomBookFinished" | "roomBookHoursMinutes" | "roomBookMinutes" | "roomBookPercent" | "roomBookPlayingIn" | "roomBookResumeIn" | "roomBookYouAreHere" | "roomBooksEmpty" | "roomBooksHint" | "roomBooksLibrary" | "roomBooksLoadFailed" | "roomBooksMore" | "roomBooksNoResults" | "roomBooksSearchPlaceholder" | "roomBooksSort" | "roomBooksSort_newest" | "roomBooksSort_random" | "roomBooksSort_title" | "roomPlexChapterNumber" | "roomPlexChapters" | "roomPlexChaptersHint" | "roomPlexEmpty" | "roomPlexEpisodeCode" | "roomPlexEpisodes" | "roomPlexHint" | "roomPlexLibrary" | "roomPlexLoadFailed" | "roomPlexNoResults" | "roomPlexOnDeck" | "roomPlexPercent" | "roomPlexPlayNext" | "roomPlexPlayingHere" | "roomPlexRating" | "roomPlexRatingAny" | "roomPlexRatingUpTo" | "roomPlexResumeIn" | "roomPlexSearchPlaceholder" | "roomPlexSeason" | "roomPlexSeasonPick" | "roomPlexSort" | "roomPlexSort_newest" | "roomPlexSort_title" | "roomPlexSpecials" | "roomPlexStartOver" | "roomPlexUnwatched" | "roomPlexUpNext" | "roomPlexWatched", string>;
 
 export const roomMessages: Record<Language, Messages> = {
   "en": {
@@ -69,6 +69,8 @@ export const roomMessages: Record<Language, Messages> = {
     roomTabMusic: "Music",
     roomPlayIn: "Play in {room}",
     roomPlayNow: "Play now",
+    roomVideoThenPlaylist: "Then the playlist carries on.",
+    roomVideoThenShuffle: "Then the shuffle carries on.",
     roomReplaceTitle: "Play “{title}” in {room}?",
     roomReplaceTitleUnnamed: "Play this in {room}?",
     roomReplacePlaying: "“{title}” is playing there now.",
@@ -216,6 +218,8 @@ export const roomMessages: Record<Language, Messages> = {
     roomTabMusic: "Muzyka",
     roomPlayIn: "Odtwórz: {room}",
     roomPlayNow: "Odtwórz teraz",
+    roomVideoThenPlaylist: "Potem playlista gra dalej.",
+    roomVideoThenShuffle: "Potem odtwarzanie losowe trwa dalej.",
     roomReplaceTitle: "Odtworzyć „{title}”? ({room})",
     roomReplaceTitleUnnamed: "Odtworzyć to? ({room})",
     roomReplacePlaying: "Teraz odtwarzane: „{title}”.",
@@ -363,6 +367,8 @@ export const roomMessages: Record<Language, Messages> = {
     roomTabMusic: "Musik",
     roomPlayIn: "In {room} abspielen",
     roomPlayNow: "Jetzt abspielen",
+    roomVideoThenPlaylist: "Danach geht die Playlist weiter.",
+    roomVideoThenShuffle: "Danach geht die Zufallswiedergabe weiter.",
     roomReplaceTitle: "„{title}“ in {room} abspielen?",
     roomReplaceTitleUnnamed: "Das in {room} abspielen?",
     roomReplacePlaying: "Dort läuft gerade „{title}“.",
@@ -510,6 +516,8 @@ export const roomMessages: Record<Language, Messages> = {
     roomTabMusic: "Musique",
     roomPlayIn: "Lire dans : {room}",
     roomPlayNow: "Lire maintenant",
+    roomVideoThenPlaylist: "La playlist reprend ensuite.",
+    roomVideoThenShuffle: "La lecture aléatoire reprend ensuite.",
     roomReplaceTitle: "Lire « {title} » dans : {room} ?",
     roomReplaceTitleUnnamed: "Lire ceci dans : {room} ?",
     roomReplacePlaying: "Lecture en cours : « {title} ».",
@@ -657,6 +665,8 @@ export const roomMessages: Record<Language, Messages> = {
     roomTabMusic: "Música",
     roomPlayIn: "Reproducir en {room}",
     roomPlayNow: "Reproducir ahora",
+    roomVideoThenPlaylist: "Después continúa la lista.",
+    roomVideoThenShuffle: "Después continúa la reproducción aleatoria.",
     roomReplaceTitle: "¿Reproducir «{title}» en {room}?",
     roomReplaceTitleUnnamed: "¿Reproducir esto en {room}?",
     roomReplacePlaying: "Ahora suena «{title}».",
@@ -804,6 +814,8 @@ export const roomMessages: Record<Language, Messages> = {
     roomTabMusic: "Música",
     roomPlayIn: "Tocar em {room}",
     roomPlayNow: "Tocar agora",
+    roomVideoThenPlaylist: "Depois a playlist continua.",
+    roomVideoThenShuffle: "Depois o modo aleatório continua.",
     roomReplaceTitle: "Tocar “{title}” em {room}?",
     roomReplaceTitleUnnamed: "Tocar isto em {room}?",
     roomReplacePlaying: "Tocando agora: “{title}”.",
@@ -951,6 +963,8 @@ export const roomMessages: Record<Language, Messages> = {
     roomTabMusic: "Музыка",
     roomPlayIn: "Включить: {room}",
     roomPlayNow: "Включить сейчас",
+    roomVideoThenPlaylist: "Затем плейлист продолжится.",
+    roomVideoThenShuffle: "Затем продолжится воспроизведение вперемешку.",
     roomReplaceTitle: "Включить «{title}»? ({room})",
     roomReplaceTitleUnnamed: "Включить это? ({room})",
     roomReplacePlaying: "Сейчас играет «{title}».",
@@ -1098,6 +1112,8 @@ export const roomMessages: Record<Language, Messages> = {
     roomTabMusic: "音楽",
     roomPlayIn: "{room}で再生",
     roomPlayNow: "今すぐ再生",
+    roomVideoThenPlaylist: "その後、プレイリストの続きを再生します。",
+    roomVideoThenShuffle: "その後、シャッフル再生を続けます。",
     roomReplaceTitle: "{room}で「{title}」を再生しますか？",
     roomReplaceTitleUnnamed: "{room}でこれを再生しますか？",
     roomReplacePlaying: "現在「{title}」を再生中です。",
@@ -1245,6 +1261,8 @@ export const roomMessages: Record<Language, Messages> = {
     roomTabMusic: "Zene",
     roomPlayIn: "Lejátszás itt: {room}",
     roomPlayNow: "Lejátszás most",
+    roomVideoThenPlaylist: "Utána folytatódik a lejátszási lista.",
+    roomVideoThenShuffle: "Utána folytatódik a véletlenszerű lejátszás.",
     roomReplaceTitle: "Lejátszod itt: {room}? „{title}”",
     roomReplaceTitleUnnamed: "Lejátszod ezt itt: {room}?",
     roomReplacePlaying: "Most ez szól: „{title}”.",

@@ -1,13 +1,13 @@
 import { http } from "../apiHttp";
 import type { MusicSeed } from "../music/musicApi";
 import type {
-  RoomOrigin, AlexaSkill, RoomBookProgress, RoomCurrent, RoomNowPlaying, RoomPendingPlay, RoomHomeAssistant, RoomDevice, AlexaRoom, AlexaRooms, RoomAction, RoomHistoryItem, RoomUpcoming, RoomTimerStatus, RoomTimer, RoomTimers,
+  RoomVideoQueue, RoomOrigin, AlexaSkill, RoomBookProgress, RoomCurrent, RoomNowPlaying, RoomPendingPlay, RoomHomeAssistant, RoomDevice, AlexaRoom, AlexaRooms, RoomAction, RoomHistoryItem, RoomUpcoming, RoomTimerStatus, RoomTimer, RoomTimers,
   RoomBookSummary, RoomLibrarySort, RoomBookChapter, RoomBook, RoomQueuedBook, RoomPlexSort, RoomPlexRating, RoomPlexLibrary, RoomPlexSummary, RoomPlexItem, RoomPlexShow,
 } from "../../../shared/room/roomTypes";
 
 /** The rooms API's answers are shared with the phone app's room mode. */
 export type {
-  RoomOrigin, AlexaSkill, RoomBookProgress, RoomCurrent, RoomNowPlaying, RoomPendingPlay, RoomHomeAssistant, RoomDevice, AlexaRoom, AlexaRooms, RoomAction, RoomHistoryItem, RoomUpcoming, RoomTimerStatus, RoomTimer, RoomTimers,
+  RoomVideoQueue, RoomOrigin, AlexaSkill, RoomBookProgress, RoomCurrent, RoomNowPlaying, RoomPendingPlay, RoomHomeAssistant, RoomDevice, AlexaRoom, AlexaRooms, RoomAction, RoomHistoryItem, RoomUpcoming, RoomTimerStatus, RoomTimer, RoomTimers,
   RoomBookSummary, RoomLibrarySort, RoomBookChapter, RoomBook, RoomQueuedBook, RoomPlexSort, RoomPlexRating, RoomPlexLibrary, RoomPlexSummary, RoomPlexItem, RoomPlexShow,
 } from "../../../shared/room/roomTypes";
 
@@ -76,6 +76,12 @@ export const roomApi = {
   upcoming: (name: string) => http<RoomUpcoming>(`${room(name)}/upcoming`),
   replayQueue: (name: string) => http<{ via: string }>(`${room(name)}/queue/play`, send("POST")),
   playVideo: (name: string, request: RoomVideoRequest) => http<{ via: string }>(`${room(name)}/video`, send("POST", request)),
+  /** The videos waiting after the one the room plays. */
+  videoQueue: (name: string) => http<RoomVideoQueue>(`${room(name)}/video/queue`),
+  /** "Play next" / "Add to queue" for a video or a playlist; with no video playing there, it plays. */
+  queueVideo: (name: string, request: RoomVideoRequest, placement: "next" | "last") =>
+    http<{ inserted?: true }>(`${room(name)}/video/queue`, send("POST", { ...request, placement })),
+  unqueueVideo: (name: string, videoId: string) => http<RoomVideoQueue>(`${room(name)}/video/queue/${encodeURIComponent(videoId)}`, send("DELETE")),
   homeAssistant: (all = false) => http<HomeAssistantPlayers>(`/alexa/home-assistant${all ? "?all=1" : ""}`),
   /** Every Alexa timer running on the account, each with the room it belongs to. */
   timers: () => http<RoomTimers>("/alexa/timers"),

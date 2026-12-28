@@ -167,7 +167,8 @@ export default function RoomPage() {
             {tab === "chat" ? <AiChatPanel isAdmin={false} size="lg" onActivity={touch} />
               : tab === "music" ? <RoomMusicTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command} ask={replace.ask}
               playingKey={room?.current ? `${room.current.title ?? ""}|${room.current.artist ?? ""}` : ""} current={room?.current ?? null} />
-              : tab === "videos" ? <RoomVideoTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command} ask={replace.ask} />
+              : tab === "videos" ? <RoomVideoTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command} ask={replace.ask}
+              playingKey={room?.current ? `${room.current.title ?? ""}|${room.current.artist ?? ""}|${room.current.state}` : ""} />
               : tab === "plex" ? <RoomPlexTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command} ask={replace.ask} current={room?.current ?? null} />
               : <RoomBooksTab roomName={room?.room ?? roomName} homeRoom={homeRoom} path={parts.slice(2)} onCommand={command} ask={replace.ask} current={room?.current ?? null} />}
           </div>

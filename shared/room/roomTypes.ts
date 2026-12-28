@@ -91,6 +91,12 @@ export type RoomHistoryItem = { skill: AlexaSkill; itemId: string; title: string
 /** What the room's music plays next: a saved queue's songs, or the one song a station has picked. */
 export type RoomUpcoming = { playing: boolean; station: boolean; songs: { videoId: string; title: string; artist: string; art: string; durationMs: number | null }[] };
 
+/** The videos waiting after the one the room plays; `continues` is what goes on once they have played. */
+export type RoomVideoQueue = {
+  playing: boolean; continues: "playlist" | "shuffle" | null;
+  videos: { videoId: string; title: string; channel: string; art: string; durationMs: number | null }[];
+};
+
 /** Counting down, held, or gone off in the last half hour. */
 export type RoomTimerStatus = "running" | "paused" | "ended";
 

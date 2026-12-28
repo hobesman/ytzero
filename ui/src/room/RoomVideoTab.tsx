@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Play, X } from "lucide-react";
 import { api, type ChannelSearchResult, type SearchResult, type Video } from "../api";
@@ -13,6 +13,7 @@ import { RoomSearchBox } from "./RoomSearchBox";
 import SearchCorrectionNote from "../components/SearchCorrectionNote";
 import { searchParams } from "../searchMode";
 import { RoomRecentlyPlayed } from "./RoomQueueView";
+import { RoomVideoQueue } from "./RoomVideoQueue";
 import { roomArtSource, roomPath } from "./roomState";
 import { RoomPlaylistShelf, RoomPlaylistVideos } from "./RoomPlaylists";
 import { RoomChannelResults, RoomChannelShelf } from "./RoomChannelShelf";
@@ -24,6 +25,9 @@ const RECENT_HERE = 8;
 
 /** How many subscribed channels the tab's own list offers before a search is needed. */
 const CHANNELS_HERE = 24;
+
+/** How long "Playing next" stays up. */
+const NOTICE_MS = 4000;
 
 /** Audio can't be served for live, upcoming, private, unavailable or members-only videos, nor Shorts. */
 const playable = (video: Video) => video.is_short !== 1 && !video.is_private && !video.is_unavailable && !video.members_only
@@ -81,7 +85,7 @@ function VideoSearchResults({ query, exact, onExact, roomName, onPlay, onClear, 
  * the Echo a request ("ask hoban tube to play the video … from …"), the way
  * someone would say it. Videos resume where the profile left off.
  */
-export function RoomVideoTab({ roomName, homeRoom, path, onCommand, ask }: { roomName: string; homeRoom: string; path: string[]; onCommand: RoomCommand; ask: RoomAsk }) {
+export function RoomVideoTab({ roomName, homeRoom, path, onCommand, ask, playingKey }: { roomName: string; homeRoom: string; path: string[]; onCommand: RoomCommand; ask: RoomAsk; playingKey: string }) {
   const { t } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
@@ -97,16 +101,38 @@ export function RoomVideoTab({ roomName, homeRoom, path, onCommand, ask }: { roo
   const openPlaylist = (id: string) => navigate(`${tabPath}${searchParams(query, exact)}&playlist=${encodeURIComponent(id)}`);
   const openChannel = (channelId: string) => navigate(withQuery(roomPath(homeRoom, roomChannelTab(channelId))));
   const [failure, setFailure] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [queued, setQueued] = useState(0);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const inProgress = useMusicData(useCallback(() => api.inProgress().then((result) => result.videos.filter(playable).slice(0, 8)), []));
   const recent = useMusicData(useCallback(() => api.feed({ limit: 24, shorts: false }).then((result) => result.videos.filter(playable).slice(0, 16)), []));
   const channels = useMusicData(useCallback(() => api.channels().then((result) => followedChannels(result.channels)), []));
 
   const start = (request: RoomVideoRequest) => {
     setFailure(null);
+    setNotice(null);
     void onCommand(roomName, "play", () => roomApi.playVideo(roomName, request))
       .then((error) => { if (error) setFailure(t("roomCommandFailed", { room: roomName, error })); });
   };
-  const play = (request: RoomVideoRequest, title?: string) => ask({ title: title ?? (request.kind === "video" ? request.title : null), play: () => start(request) });
+  const failed = (error: string) => setFailure(t("roomCommandFailed", { room: roomName, error }));
+  /** Not a pending command: the screen changes only once the video's turn comes. */
+  const enqueue = (request: RoomVideoRequest, placement: "next" | "last") => {
+    setFailure(null);
+    setNotice(null);
+    roomApi.queueVideo(roomName, request, placement).then((answer) => {
+      setQueued((count) => count + 1);
+      if (answer.inserted) setNotice(t(placement === "next" ? "musicQueuedNext" : "musicQueuedLast"));
+    }, (error: unknown) => failed(error instanceof Error ? error.message : String(error)));
+  };
+  /** Asks first when the room is already playing. A channel's latest or shuffle can't wait in the queue: it is chosen as it starts. */
+  const play = (request: RoomVideoRequest, title?: string) => ask({
+    title: title ?? (request.kind === "video" ? request.title : null), play: () => start(request), queues: "video",
+    ...(request.kind === "video" || request.kind === "playlist" ? { queue: (placement: "next" | "last") => enqueue(request, placement) } : {}),
+  });
   // The title and channel go too: a channel the profile doesn't follow can have a video the Echo's skill finds only by name.
   const playVideo = (video: Video) => play({ kind: "video", videoId: video.video_id, title: video.title, channel: video.channel_title });
   const playPlaylist = (id: string) => play({ kind: "playlist", playlistId: id });
@@ -121,6 +147,7 @@ export function RoomVideoTab({ roomName, homeRoom, path, onCommand, ask }: { roo
     <RoomSearchBox value={query} placeholder={t("roomVideoSearchPlaceholder")} onSearch={(text) => search(text)} />
     <p className="room-music__hint">{t("roomVideosHint")}</p>
     {failure ? <Alert variant="danger" role="alert" className="room-tab__failure">{failure}</Alert> : null}
+    {notice ? <Alert variant="success" className="room-tab__notice">{notice}</Alert> : null}
   </>;
   // RoomPage has already decoded each part of the address.
   const channelId = path[0] === "channel" ? path[1] ?? "" : "";
@@ -145,11 +172,11 @@ export function RoomVideoTab({ roomName, homeRoom, path, onCommand, ask }: { roo
   </div>;
   return <div className="room-videos">
     {header}
+    <RoomVideoQueue roomName={roomName} playingKey={playingKey} changed={queued} onFailed={failed} />
     {inProgress.data?.length ? <section className="music-shelf">
       <SectionHeader title={t("roomVideosContinue")} level={2} />
       <VideoRows videos={inProgress.data} roomName={roomName} onPlay={playVideo} />
     </section> : null}
-    {/* Hoban Tube has no queue to show; what this room's Echo played lately stands in for one. */}
     <RoomRecentlyPlayed roomName={roomName} skill="video" playingId={null}>
       {(items) => <List className="room-videos__list">
         {items.slice(0, RECENT_HERE).map((item) => <ListRow key={item.itemId} className="room-videos__row"
